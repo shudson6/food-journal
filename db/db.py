@@ -34,15 +34,21 @@ def add_recipe(recipe: Recipe, *, cursor) -> Food:
         "food_journal.add_recipe",
         (recipe.model_dump_json(),)
     )
-    return Food.from_row(cursor.fetchone())
+    # cut off the entered_at column
+    return Food.from_row(cursor.fetchone()[:-1])
+
 
 @db_func
-def get_foods(*, cursor) -> list[Food]:
-    cursor.execute(
-        "SELECT food_id, name, serves, serving_size, unit, "
-        "calories, carbs, protein, is_recipe "
-        "FROM food_journal.food;"
-    )
+def get_foods(selected: list[int] | None = None, *, cursor) -> list[Food]:
+    q = ("SELECT food_id, name, serves, serving_size, unit, "
+         "calories, carbs, protein, is_recipe "
+         "FROM food_journal.food")
+    if selected is not None:
+        q += " WHERE food_id IN %s;"
+        cursor.execute(q, (tuple(selected),))
+    else:
+        q += ";"
+        cursor.execute(q)
     return [Food.from_row(row) for row in cursor.fetchall()]
     
 
@@ -50,7 +56,7 @@ def get_foods(*, cursor) -> list[Food]:
 def get_ingredients(*, cursor) -> list[Food]:
     cursor.execute(
         "SELECT food_id, name, serves, serving_size, unit, "
-        "calories, carbs, protein "
+        "calories, carbs, protein, is_recipe "
         "FROM food_journal.food "
         "WHERE is_recipe = false;"
     )

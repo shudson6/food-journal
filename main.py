@@ -46,7 +46,7 @@ def get_ingredients():
 
 
 @app.post("/api/foods/ingredient")
-def add_food(data: Annotated[Food, Form()]):
+def add_food(data: Food):
     ing = db.add_ingredient(data)
     return ing
 

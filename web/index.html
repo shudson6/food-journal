@@ -78,9 +78,14 @@
     #recipe-ingredients { display: grid; gap: 0.5rem; }
     .ingredient-row {
       display: grid;
-      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
       gap: 0.75rem;
       align-items: end;
+    }
+    /* On narrow screens the ingredient gets its own line. */
+    @media (max-width: 30rem) {
+      .ingredient-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+      .ingredient-row > label:first-child { grid-column: 1 / -1; }
     }
     /* A recipe always keeps at least one ingredient row. */
     .ingredient-row:only-child .remove { visibility: hidden; }
@@ -244,14 +249,7 @@
     </label>
     <label class="span-2">
       Unit
-      <input name="unit" list="units" required autocomplete="off">
-      <datalist id="units">
-        <option value="oz"></option>
-        <option value="g"></option>
-        <option value="cup"></option>
-        <option value="tbsp"></option>
-        <option value="tsp"></option>
-      </datalist>
+      <select name="unit" data-units required></select>
     </label>
 
     <label class="span-2">
@@ -298,7 +296,7 @@
     </label>
     <label class="span-2">
       Unit
-      <input name="unit" list="units" required autocomplete="off">
+      <select name="unit" data-units required></select>
     </label>
 
     <div id="recipe-ingredients" class="span-6"></div>
@@ -322,8 +320,12 @@
         <select name="food_id" required></select>
       </label>
       <label>
-        Servings
-        <input name="servings" type="number" min="0" step="any" required>
+        Amount
+        <input name="amount" type="number" min="0" step="any" required>
+      </label>
+      <label>
+        Unit
+        <select name="amount_unit" data-units required></select>
       </label>
       <button class="secondary remove" type="button">Remove</button>
     </div>
@@ -334,6 +336,18 @@
     const ENTRIES_URL = `${API_BASE}/api/entries`;
     const INGREDIENTS_URL = `${API_BASE}/api/foods/ingredient`;
     const RECIPES_URL = `${API_BASE}/api/foods/recipe`;
+
+    // Values must match the Unit enum in models/units.py; labels are for display.
+    const UNITS = [
+      ['g', 'g'],
+      ['oz', 'oz'],
+      ['lb', 'lb'],
+      ['floz', 'fl oz'],
+      ['cup', 'cup'],
+      ['tbsp', 'tbsp'],
+      ['tsp', 'tsp'],
+      ['mL', 'mL'],
+    ];
 
     // Foods offered by the recipe form's ingredient dropdowns, sorted by name.
     let ingredients = [];
@@ -480,11 +494,32 @@
     async function addFood(event) {
       event.preventDefault();
 
-      const body = new URLSearchParams(new FormData(els.foodForm));
+      const fields = els.foodForm.elements;
+      const body = JSON.stringify({
+        name: fields.name.value,
+        serves: Number(fields.serves.value),
+        serving: {
+          amount: fields.serving_size.value,
+          unit: fields.unit.value,
+        },
+        calories: Number(fields.calories.value),
+        carbs: Number(fields.carbs.value),
+        protein: Number(fields.protein.value),
+      });
 
-      if (await submitForm(els.foodForm, INGREDIENTS_URL, body, 'ingredient')) {
+      const saved = await submitForm(els.foodForm, INGREDIENTS_URL, body, 'ingredient', {
+        'Content-Type': 'application/json',
+      });
+      if (saved) {
         await loadIngredients();
       }
+    }
+
+    function fillUnitSelect(select) {
+      select.replaceChildren(
+        new Option('Unit…', ''),
+        ...UNITS.map(([value, label]) => new Option(label, value)),
+      );
     }
 
     // Rebuilds a select's options, keeping whatever was already chosen.
@@ -503,7 +538,7 @@
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const foods = await response.json();
         ingredients = foods.sort((a, b) => a.name.localeCompare(b.name));
-        els.recipeIngredients.querySelectorAll('select').forEach(fillIngredientSelect);
+        els.recipeIngredients.querySelectorAll('[name="food_id"]').forEach(fillIngredientSelect);
         setMessage(els.ingredientOptionsMessage, '');
       } catch (error) {
         console.error(error);
@@ -513,7 +548,14 @@
 
     function addIngredientRow() {
       const row = els.ingredientRowTemplate.content.firstElementChild.cloneNode(true);
-      fillIngredientSelect(row.querySelector('select'));
+      const foodSelect = row.querySelector('[name="food_id"]');
+      fillIngredientSelect(foodSelect);
+      fillUnitSelect(row.querySelector('[name="amount_unit"]'));
+      // Default the unit to the chosen food's own serving unit; it can still be changed.
+      foodSelect.addEventListener('change', () => {
+        const food = ingredients.find((f) => String(f.id) === foodSelect.value);
+        if (food) row.querySelector('[name="amount_unit"]').value = food.serving.unit;
+      });
       row.querySelector('.remove').addEventListener('click', () => {
         row.remove();
         els.addRecipeIngredient.focus();
@@ -528,13 +570,18 @@
       const fields = els.recipeForm.elements;
       const ingredients = [...els.recipeIngredients.children].map((row) => ({
         food_id: Number(row.querySelector('[name="food_id"]').value),
-        servings: row.querySelector('[name="servings"]').value,
+        amount: {
+          amount: row.querySelector('[name="amount"]').value,
+          unit: row.querySelector('[name="amount_unit"]').value,
+        },
       }));
       const body = JSON.stringify({
         name: fields.name.value,
         serves: Number(fields.serves.value),
-        serving_size: fields.serving_size.value,
-        unit: fields.unit.value,
+        serving: {
+          amount: fields.serving_size.value,
+          unit: fields.unit.value,
+        },
         ingredients,
       });
 
@@ -547,7 +594,7 @@
     els.foodForm.addEventListener('submit', addFood);
     els.recipeForm.addEventListener('submit', addRecipe);
     els.addRecipeIngredient.addEventListener('click', () => {
-      addIngredientRow().querySelector('select').focus();
+      addIngredientRow().querySelector('[name="food_id"]').focus();
     });
     // Back to a single row; the native reset then clears that row's inputs.
     els.recipeForm.addEventListener('reset', () => {
@@ -583,6 +630,9 @@
     // to the menu button.
     els.recipeDialog.addEventListener('close', () => els.menuButton.focus());
 
+    // The ingredient and recipe forms' unit selects. Recipe ingredient rows
+    // fill their own as they're added.
+    [els.foodForm, els.recipeForm].forEach((form) => fillUnitSelect(form.elements.unit));
     addIngredientRow();
     setMessage(els.entriesMessage, 'Loading…');
     loadEntries();
