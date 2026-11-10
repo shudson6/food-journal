@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Food Journal</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --border: light-dark(#d8d8d8, #444);
+      --muted: light-dark(#666, #aaa);
+      --error: light-dark(#b00020, #ff8a80);
+      --accent: light-dark(#2e6f40, #7fc99a);
+      --accent-text: light-dark(#fff, #10231a);
+    }
+
+    [hidden] { display: none !important; }
+
+    body {
+      font: 16px/1.5 system-ui, sans-serif;
+      max-width: 42rem;
+      margin: 0 auto;
+      padding: 1.5rem 1rem 3rem;
+    }
+
+    h1 { margin: 0; font-size: 1.5rem; }
+    h2 { margin: 2rem 0 0.75rem; font-size: 1.125rem; }
+    #today { margin: 0 0 1rem; color: var(--muted); }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      padding: 0.4rem 0.5rem;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    th { font-size: 0.875rem; color: var(--muted); font-weight: 600; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    tfoot td { font-weight: 600; border-bottom: none; }
+
+    form { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.75rem; }
+    label { display: grid; gap: 0.2rem; font-size: 0.875rem; color: var(--muted); }
+    .span-6 { grid-column: span 6; }
+    .span-3 { grid-column: span 3; }
+    .span-2 { grid-column: span 2; }
+
+    input, select {
+      font: inherit;
+      width: 100%;
+      box-sizing: border-box;
+      padding: 0.4rem 0.5rem;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+    }
+
+    button {
+      font: inherit;
+      padding: 0.5rem 1.25rem;
+      border: none;
+      border-radius: 4px;
+      background: var(--accent);
+      color: var(--accent-text);
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.6; cursor: default; }
+
+    .actions { display: flex; align-items: center; gap: 0.75rem; }
+    .message { margin: 0; color: var(--muted); }
+    .message.error { color: var(--error); }
+
+    button.secondary {
+      background: none;
+      color: inherit;
+      border: 1px solid var(--border);
+    }
+
+    #recipe-ingredients { display: grid; gap: 0.5rem; }
+    .ingredient-row {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+      gap: 0.75rem;
+      align-items: end;
+    }
+    /* A recipe always keeps at least one ingredient row. */
+    .ingredient-row:only-child .remove { visibility: hidden; }
+  </style>
+</head>
+<body>
+  <h1>Food Journal</h1>
+  <p id="today"></p>
+
+  <p id="entries-message" class="message" role="status"></p>
+
+  <div id="entries-wrap" class="table-wrap" hidden>
+    <table>
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Meal</th>
+          <th>Food</th>
+          <th class="num">Cal</th>
+          <th class="num">Carbs</th>
+          <th class="num">Protein</th>
+        </tr>
+      </thead>
+      <tbody id="entries"></tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3">Total</td>
+          <td class="num" id="total-calories"></td>
+          <td class="num" id="total-carbs"></td>
+          <td class="num" id="total-protein"></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <h2>Add an entry</h2>
+  <form id="entry-form">
+    <label class="span-6">
+      Food
+      <input name="name" required autocomplete="off">
+    </label>
+
+    <label class="span-2">
+      Calories
+      <input name="calories" type="number" min="0" step="1" required>
+    </label>
+    <label class="span-2">
+      Carbs (g)
+      <input name="carbs" type="number" min="0" step="1" required>
+    </label>
+    <label class="span-2">
+      Protein (g)
+      <input name="protein" type="number" min="0" step="1" required>
+    </label>
+
+    <label class="span-3">
+      Meal (optional)
+      <input name="meal" list="meals" autocomplete="off">
+      <datalist id="meals">
+        <option value="breakfast"></option>
+        <option value="lunch"></option>
+        <option value="dinner"></option>
+        <option value="snack"></option>
+      </datalist>
+    </label>
+    <label class="span-3">
+      Time (optional)
+      <input name="time" type="time">
+    </label>
+
+    <div class="span-6 actions">
+      <button type="submit">Add entry</button>
+      <p class="message" role="status"></p>
+    </div>
+  </form>
+
+  <h2>Add an ingredient</h2>
+  <form id="food-form">
+    <label class="span-6">
+      Name
+      <input name="name" required autocomplete="off">
+    </label>
+
+    <label class="span-2">
+      Serves
+      <input name="serves" type="number" min="1" step="1" value="1" required>
+    </label>
+    <label class="span-2">
+      Serving size
+      <input name="serving_size" type="number" min="0" step="any" required>
+    </label>
+    <label class="span-2">
+      Unit
+      <input name="unit" list="units" required autocomplete="off">
+      <datalist id="units">
+        <option value="oz"></option>
+        <option value="g"></option>
+        <option value="cup"></option>
+        <option value="tbsp"></option>
+        <option value="tsp"></option>
+      </datalist>
+    </label>
+
+    <label class="span-2">
+      Calories
+      <input name="calories" type="number" min="0" step="1" required>
+    </label>
+    <label class="span-2">
+      Carbs (g)
+      <input name="carbs" type="number" min="0" step="1" required>
+    </label>
+    <label class="span-2">
+      Protein (g)
+      <input name="protein" type="number" min="0" step="1" required>
+    </label>
+
+    <div class="span-6 actions">
+      <button type="submit">Add ingredient</button>
+      <p class="message" role="status"></p>
+    </div>
+  </form>
+
+  <h2>Add a recipe</h2>
+  <form id="recipe-form">
+    <label class="span-6">
+      Name
+      <input name="name" required autocomplete="off">
+    </label>
+
+    <label class="span-2">
+      Serves
+      <input name="serves" type="number" min="1" step="1" value="1" required>
+    </label>
+    <label class="span-2">
+      Serving size
+      <input name="serving_size" type="number" min="0" step="any" required>
+    </label>
+    <label class="span-2">
+      Unit
+      <input name="unit" list="units" required autocomplete="off">
+    </label>
+
+    <div id="recipe-ingredients" class="span-6"></div>
+    <p id="ingredient-options-message" class="span-6 message" role="status" hidden></p>
+
+    <div class="span-6">
+      <button id="add-recipe-ingredient" class="secondary" type="button">Add another ingredient</button>
+    </div>
+
+    <div class="span-6 actions">
+      <button type="submit">Add recipe</button>
+      <p class="message" role="status"></p>
+    </div>
+  </form>
+
+  <template id="ingredient-row-template">
+    <div class="ingredient-row">
+      <label>
+        Ingredient
+        <select name="food_id" required></select>
+      </label>
+      <label>
+        Servings
+        <input name="servings" type="number" min="0" step="any" required>
+      </label>
+      <button class="secondary remove" type="button">Remove</button>
+    </div>
+  </template>
+
+  <script>
+    const API_BASE = 'http://localhost:8000';
+    const ENTRIES_URL = `${API_BASE}/api/entries`;
+    const INGREDIENTS_URL = `${API_BASE}/api/foods/ingredient`;
+    const RECIPES_URL = `${API_BASE}/api/foods/recipe`;
+
+    // Foods offered by the recipe form's ingredient dropdowns, sorted by name.
+    let ingredients = [];
+
+    const els = {
+      today: document.getElementById('today'),
+      entries: document.getElementById('entries'),
+      entriesWrap: document.getElementById('entries-wrap'),
+      entriesMessage: document.getElementById('entries-message'),
+      entryForm: document.getElementById('entry-form'),
+      foodForm: document.getElementById('food-form'),
+      recipeForm: document.getElementById('recipe-form'),
+      recipeIngredients: document.getElementById('recipe-ingredients'),
+      addRecipeIngredient: document.getElementById('add-recipe-ingredient'),
+      ingredientOptionsMessage: document.getElementById('ingredient-options-message'),
+      ingredientRowTemplate: document.getElementById('ingredient-row-template'),
+    };
+
+    // The local calendar date. toISOString() would give the UTC date, which
+    // is already tomorrow during the evening in US timezones.
+    function todayISO() {
+      const now = new Date();
+      const month = String(now.getMonth() + 1).padStart(2, '0');
+      const day = String(now.getDate()).padStart(2, '0');
+      return `${now.getFullYear()}-${month}-${day}`;
+    }
+
+    function formatTime(time) {
+      if (!time) return '';
+      return new Date(`1970-01-01T${time}`).toLocaleTimeString([], {
+        hour: 'numeric',
+        minute: '2-digit',
+      });
+    }
+
+    function setMessage(el, text, isError = false) {
+      el.textContent = text;
+      el.classList.toggle('error', isError);
+      el.hidden = !text;
+    }
+
+    // Timed entries first, in order, then entries with no time.
+    function byTime(a, b) {
+      if (a.time && b.time) return a.time.localeCompare(b.time);
+      return (a.time ? 0 : 1) - (b.time ? 0 : 1);
+    }
+
+    function renderRow(entry) {
+      const row = document.createElement('tr');
+      const cells = [
+        [formatTime(entry.time)],
+        [entry.meal ?? ''],
+        [entry.name],
+        [entry.calories, 'num'],
+        [entry.carbs, 'num'],
+        [entry.protein, 'num'],
+      ];
+      for (const [value, className] of cells) {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        if (className) cell.className = className;
+        row.append(cell);
+      }
+      return row;
+    }
+
+    function renderEntries(entries) {
+      els.entries.replaceChildren(...[...entries].sort(byTime).map(renderRow));
+
+      for (const field of ['calories', 'carbs', 'protein']) {
+        const total = entries.reduce((sum, entry) => sum + entry[field], 0);
+        document.getElementById(`total-${field}`).textContent = total;
+      }
+
+      els.entriesWrap.hidden = entries.length === 0;
+      setMessage(els.entriesMessage, entries.length ? '' : 'Nothing logged yet today.');
+    }
+
+    async function loadEntries() {
+      els.today.textContent = new Date().toLocaleDateString([], {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      });
+
+      try {
+        const today = todayISO();
+        const response = await fetch(`${ENTRIES_URL}?start=${today}&end=${today}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        renderEntries(await response.json());
+      } catch (error) {
+        console.error(error);
+        els.entriesWrap.hidden = true;
+        setMessage(els.entriesMessage, `Couldn't load entries (${error.message}).`, true);
+      }
+    }
+
+    // POSTs body and reports progress in the form. Returns whether it saved.
+    async function submitForm(form, url, body, noun, headers = {}) {
+      const button = form.querySelector('button[type="submit"]');
+      const message = form.querySelector('.message');
+
+      button.disabled = true;
+      setMessage(message, 'Saving…');
+
+      try {
+        const response = await fetch(url, { method: 'POST', body, headers });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        form.reset();
+        setMessage(message, 'Added.');
+        form.elements.name.focus();
+        return true;
+      } catch (error) {
+        // The form is left filled in so the save can be retried.
+        console.error(error);
+        setMessage(message, `Couldn't save ${noun} (${error.message}).`, true);
+        return false;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    async function addEntry(event) {
+      event.preventDefault();
+
+      const body = new URLSearchParams(new FormData(els.entryForm));
+      body.set('date', todayISO());
+      // Omit blank optionals so the API sees them as missing, not as "".
+      for (const field of ['meal', 'time']) {
+        if (!body.get(field)) body.delete(field);
+      }
+
+      if (await submitForm(els.entryForm, ENTRIES_URL, body, 'entry')) {
+        await loadEntries();
+      }
+    }
+
+    async function addFood(event) {
+      event.preventDefault();
+
+      const body = new URLSearchParams(new FormData(els.foodForm));
+
+      if (await submitForm(els.foodForm, INGREDIENTS_URL, body, 'ingredient')) {
+        await loadIngredients();
+      }
+    }
+
+    // Rebuilds a select's options, keeping whatever was already chosen.
+    function fillIngredientSelect(select) {
+      const chosen = select.value;
+      select.replaceChildren(
+        new Option('Choose an ingredient…', ''),
+        ...ingredients.map((food) => new Option(food.name, food.id)),
+      );
+      select.value = chosen;
+    }
+
+    async function loadIngredients() {
+      try {
+        const response = await fetch(INGREDIENTS_URL);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const foods = await response.json();
+        ingredients = foods.sort((a, b) => a.name.localeCompare(b.name));
+        els.recipeIngredients.querySelectorAll('select').forEach(fillIngredientSelect);
+        setMessage(els.ingredientOptionsMessage, '');
+      } catch (error) {
+        console.error(error);
+        setMessage(els.ingredientOptionsMessage, `Couldn't load ingredients (${error.message}).`, true);
+      }
+    }
+
+    function addIngredientRow() {
+      const row = els.ingredientRowTemplate.content.firstElementChild.cloneNode(true);
+      fillIngredientSelect(row.querySelector('select'));
+      row.querySelector('.remove').addEventListener('click', () => {
+        row.remove();
+        els.addRecipeIngredient.focus();
+      });
+      els.recipeIngredients.append(row);
+      return row;
+    }
+
+    async function addRecipe(event) {
+      event.preventDefault();
+
+      const fields = els.recipeForm.elements;
+      const ingredients = [...els.recipeIngredients.children].map((row) => ({
+        food_id: Number(row.querySelector('[name="food_id"]').value),
+        servings: row.querySelector('[name="servings"]').value,
+      }));
+      const body = JSON.stringify({
+        name: fields.name.value,
+        serves: Number(fields.serves.value),
+        serving_size: fields.serving_size.value,
+        unit: fields.unit.value,
+        ingredients,
+      });
+
+      await submitForm(els.recipeForm, RECIPES_URL, body, 'recipe', {
+        'Content-Type': 'application/json',
+      });
+    }
+
+    els.entryForm.addEventListener('submit', addEntry);
+    els.foodForm.addEventListener('submit', addFood);
+    els.recipeForm.addEventListener('submit', addRecipe);
+    els.addRecipeIngredient.addEventListener('click', () => {
+      addIngredientRow().querySelector('select').focus();
+    });
+    // Back to a single row; the native reset then clears that row's inputs.
+    els.recipeForm.addEventListener('reset', () => {
+      while (els.recipeIngredients.children.length > 1) {
+        els.recipeIngredients.lastElementChild.remove();
+      }
+    });
+
+    addIngredientRow();
+    setMessage(els.entriesMessage, 'Loading…');
+    loadEntries();
+    loadIngredients();
+  </script>
+</body>
+</html>
