@@ -3,12 +3,13 @@ from decimal import Decimal
 
 from pydantic import BaseModel
 
+from .units import QuantityField, ureg
+
 class Food(BaseModel):
     id: int | None = None
     name: str
     serves: int
-    serving_size: Decimal
-    unit: str
+    serving: QuantityField
     calories: int
     carbs: int
     protein: int
@@ -16,7 +17,14 @@ class Food(BaseModel):
 
     @staticmethod
     def from_row(row: tuple) -> "Food":
-        return Food(**dict(zip(Food.model_fields, row)))
+        id, name, serves, serving_size, unit,\
+            calories, carbs, protein, is_recipe = row
+        return Food(
+            id=id, name=name, serves=serves,
+            serving=ureg.Quantity(Decimal(str(serving_size)), unit),
+            calories=calories, carbs=carbs, protein=protein,
+            is_recipe=is_recipe
+        )
 
 
 class JournalEntry(BaseModel):
@@ -40,7 +48,7 @@ class JournalEntry(BaseModel):
 class Recipe(BaseModel):
     class Ingredient(BaseModel):
         food_id: int
-        servings: Decimal
+        amount: QuantityField
 
     name: str
     serves: int

@@ -2,6 +2,7 @@ import datetime
 
 from .common import db_func
 from models.models import Food, JournalEntry, Recipe
+from models.units import Unit
 
 @db_func
 def add_journal_entry(je: JournalEntry,*, cursor) -> None:
@@ -20,7 +21,7 @@ def add_ingredient(ing: Food, *, cursor) -> Food:
         "(name, serves, serving_size, unit, calories, carbs, protein) "
         "VALUES (%s, %s, %s, %s, %s, %s, %s) "
         "RETURNING food_id;",
-        (ing.name, ing.serves, ing.serving_size, ing.unit,
+        (ing.name, ing.serves, ing.serving.magnitude, Unit(ing.serving.units),
          ing.calories, ing.carbs, ing.protein)
     )
     ing.id = cursor.fetchone()[0]
