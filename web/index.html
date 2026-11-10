@@ -12,6 +12,7 @@
       --error: light-dark(#b00020, #ff8a80);
       --accent: light-dark(#2e6f40, #7fc99a);
       --accent-text: light-dark(#fff, #10231a);
+      --hover: light-dark(#eee, #333);
     }
 
     [hidden] { display: none !important; }
@@ -83,10 +84,80 @@
     }
     /* A recipe always keeps at least one ingredient row. */
     .ingredient-row:only-child .remove { visibility: hidden; }
+
+    header {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    button.icon {
+      display: grid;
+      place-items: center;
+      padding: 0.4rem;
+      background: none;
+      color: inherit;
+      border: 1px solid var(--border);
+    }
+
+    #site-menu {
+      position: absolute;
+      top: 100%;
+      right: 0;
+      z-index: 1;
+      min-width: 12rem;
+      margin: 0.25rem 0 0;
+      padding: 0.25rem;
+      list-style: none;
+      background: Canvas;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
+    }
+    #site-menu button {
+      width: 100%;
+      padding: 0.5rem 0.75rem;
+      text-align: left;
+      background: none;
+      color: inherit;
+    }
+    #site-menu button:hover,
+    #site-menu button:focus-visible { background: var(--hover); }
+
+    dialog {
+      width: min(40rem, 100% - 2rem);
+      box-sizing: border-box;
+      padding: 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: Canvas;
+      color: CanvasText;
+    }
+    dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+    .dialog-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+    .dialog-header h2 { margin: 0; }
   </style>
 </head>
 <body>
-  <h1>Food Journal</h1>
+  <header>
+    <h1>Food Journal</h1>
+    <button id="menu-button" class="icon" type="button"
+            aria-label="Menu" aria-expanded="false" aria-controls="site-menu">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
+    <ul id="site-menu" hidden>
+      <li><button id="open-recipe-dialog" type="button">Add a recipe</button></li>
+    </ul>
+  </header>
   <p id="today"></p>
 
   <p id="entries-message" class="message" role="status"></p>
@@ -202,11 +273,19 @@
     </div>
   </form>
 
-  <h2>Add a recipe</h2>
+  <dialog id="recipe-dialog" aria-labelledby="recipe-dialog-title">
+  <div class="dialog-header">
+    <h2 id="recipe-dialog-title">Add a recipe</h2>
+    <button id="close-recipe-dialog" class="icon" type="button" aria-label="Close">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
+  </div>
   <form id="recipe-form">
     <label class="span-6">
       Name
-      <input name="name" required autocomplete="off">
+      <input name="name" required autocomplete="off" autofocus>
     </label>
 
     <label class="span-2">
@@ -234,6 +313,7 @@
       <p class="message" role="status"></p>
     </div>
   </form>
+  </dialog>
 
   <template id="ingredient-row-template">
     <div class="ingredient-row">
@@ -270,6 +350,11 @@
       addRecipeIngredient: document.getElementById('add-recipe-ingredient'),
       ingredientOptionsMessage: document.getElementById('ingredient-options-message'),
       ingredientRowTemplate: document.getElementById('ingredient-row-template'),
+      menuButton: document.getElementById('menu-button'),
+      menu: document.getElementById('site-menu'),
+      recipeDialog: document.getElementById('recipe-dialog'),
+      openRecipeDialog: document.getElementById('open-recipe-dialog'),
+      closeRecipeDialog: document.getElementById('close-recipe-dialog'),
     };
 
     // The local calendar date. toISOString() would give the UTC date, which
@@ -355,7 +440,7 @@
     // POSTs body and reports progress in the form. Returns whether it saved.
     async function submitForm(form, url, body, noun, headers = {}) {
       const button = form.querySelector('button[type="submit"]');
-      const message = form.querySelector('.message');
+      const message = form.querySelector('.actions .message');
 
       button.disabled = true;
       setMessage(message, 'Saving…');
@@ -470,6 +555,33 @@
         els.recipeIngredients.lastElementChild.remove();
       }
     });
+
+    function setMenuOpen(open) {
+      els.menu.hidden = !open;
+      els.menuButton.setAttribute('aria-expanded', String(open));
+    }
+
+    els.menuButton.addEventListener('click', () => setMenuOpen(els.menu.hidden));
+    document.addEventListener('click', (event) => {
+      if (!els.menu.hidden && !event.target.closest('header')) setMenuOpen(false);
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !els.menu.hidden) {
+        setMenuOpen(false);
+        els.menuButton.focus();
+      }
+    });
+
+    els.openRecipeDialog.addEventListener('click', () => {
+      setMenuOpen(false);
+      // Clear the last save's status, but keep anything typed before closing.
+      setMessage(els.recipeForm.querySelector('.actions .message'), '');
+      els.recipeDialog.showModal();
+    });
+    els.closeRecipeDialog.addEventListener('click', () => els.recipeDialog.close());
+    // The menu item that opened the dialog is hidden by now, so return focus
+    // to the menu button.
+    els.recipeDialog.addEventListener('close', () => els.menuButton.focus());
 
     addIngredientRow();
     setMessage(els.entriesMessage, 'Loading…');
