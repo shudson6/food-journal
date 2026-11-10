@@ -1,13 +1,17 @@
+from contextlib import asynccontextmanager
 import datetime
 import logging
 from typing import Annotated
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Form, Response
+from fastapi import Depends, FastAPI, Form, Response
 from fastapi.middleware.cors import CORSMiddleware
+from psycopg import Connection
 
-from db import db
+from db import common, db
 from models.models import Food, JournalEntry, Recipe
+
+load_dotenv()
 
 logging.basicConfig(
     level=logging.NOTSET,
@@ -16,7 +20,13 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-load_dotenv()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    common.open_pool()
+    yield
+    # shutdown code
+    if common.pool is not None:
+        common.pool.close()
 
 app = FastAPI()
 app.add_middleware(
@@ -26,40 +36,42 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
-
+Conn = Annotated[Connection, Depends(common.get_connection, scope="function")]
 
 @app.get("/api/entries")
-def get_entries(start: datetime.date, end: datetime.date):
-    entries = db.get_journal_entries(start, end)
+def get_entries(start: datetime.date, end: datetime.date, conn: Conn):
+    entries = db.get_journal_entries(conn,start, end)
     return entries
 
 
 @app.post("/api/entries")
-def add_entry(data: Annotated[JournalEntry, Form()]):
-    db.add_journal_entry(data)
+def add_entry(data: Annotated[JournalEntry, Form()], conn: Conn):
+    db.add_journal_entry(conn, data)
     return Response(status_code=201)
 
 
 @app.get("/api/foods")
-def get_foods():
-    return db.get_foods()
+def get_foods(conn: Conn):
+    return db.get_foods(conn)
 
 
 @app.get("/api/foods/ingredient")
-def get_ingredients():
-    return db.get_ingredients()
+def get_ingredients(conn: Conn):
+    return db.get_ingredients(conn)
 
 
 @app.post("/api/foods/ingredient")
-def add_food(data: Food):
-    ing = db.add_ingredient(data)
+def add_food(data: Food, conn: Conn):
+    ing = db.add_ingredient(conn, data)
     return ing
 
 @app.post("/api/foods/recipe")
-def add_recipe(data: Recipe):
+def add_recipe(data: Recipe, conn: Conn):
     ingredients = {
         ing.id: ing
-        for ing in db.get_foods([ing.food_id for ing in data.ingredients])
+        for ing in db.get_foods(conn, [ing.food_id for ing in data.ingredients])
+        if ing.id is not None
+        # ing.id can't be None in the db; this filter just satisfies the linter
     }
     data = data.compute_macros(ingredients)
-    return db.add_recipe(data)
+    return db.add_recipe(conn, data)

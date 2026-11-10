@@ -7,6 +7,8 @@ from pydantic import BaseModel, model_validator
 from .units import QuantityField, ureg
 
 class Food(BaseModel):
+    # can't be None in the db; nullable because they get id from the db
+    # after insertion
     id: int | None = None
     name: str
     serves: int
