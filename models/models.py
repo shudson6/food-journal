@@ -4,7 +4,6 @@ from typing import Optional
 
 from pydantic import BaseModel, model_validator
 
-from db import db
 from .units import QuantityField, ureg
 
 class Food(BaseModel):
@@ -60,15 +59,11 @@ class Recipe(BaseModel):
     protein: Optional[int] = None
     ingredients: list[Ingredient]
 
-    @model_validator(mode="after")
-    def compute_macros(self) -> "Recipe":
-        ingredients = {
-            ing.id: ing
-            for ing in db.get_foods([ing.food_id for ing in self.ingredients])
-        }
+    
+    def compute_macros(self, foods: dict[int, Food]) -> "Recipe":
         cal, carb, pro = 0, 0, 0
         for ing in self.ingredients:
-            food = ingredients[ing.food_id]
+            food = foods[ing.food_id]
             factor = (ing.amount / food.serving).to('dimensionless').magnitude
             cal += food.calories * factor
             carb += food.carbs * factor

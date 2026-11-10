@@ -57,4 +57,9 @@ def add_food(data: Food):
 
 @app.post("/api/foods/recipe")
 def add_recipe(data: Recipe):
+    ingredients = {
+        ing.id: ing
+        for ing in db.get_foods([ing.food_id for ing in data.ingredients])
+    }
+    data = data.compute_macros(ingredients)
     return db.add_recipe(data)
