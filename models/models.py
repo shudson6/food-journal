@@ -70,13 +70,13 @@ class Recipe(BaseModel):
         for ing in self.ingredients:
             food = ingredients[ing.food_id]
             factor = (ing.amount / food.serving).to('dimensionless').magnitude
-            cal += int(food.calories * factor)
-            carb += int(food.carbs * factor)
-            pro += int(food.protein * factor)
+            cal += food.calories * factor
+            carb += food.carbs * factor
+            pro += food.protein * factor
         
         # Update the recipe's macro values
-        self.calories = cal
-        self.carbs = carb
-        self.protein = pro
+        self.calories = int(round(cal / self.serves, 0))
+        self.carbs = int(round(carb / self.serves, 0))
+        self.protein = int(round(pro / self.serves, 0))
 
         return self

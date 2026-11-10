@@ -40,6 +40,11 @@ def add_entry(data: Annotated[JournalEntry, Form()]):
     return Response(status_code=201)
 
 
+@app.get("/api/foods")
+def get_foods():
+    return db.get_foods()
+
+
 @app.get("/api/foods/ingredient")
 def get_ingredients():
     return db.get_ingredients()

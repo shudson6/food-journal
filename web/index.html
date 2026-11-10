@@ -195,8 +195,10 @@
   <form id="entry-form">
     <label class="span-6">
       Food
-      <input name="name" required autocomplete="off">
+      <input name="name" list="food-options" required autocomplete="off">
+      <datalist id="food-options"></datalist>
     </label>
+    <p id="food-options-message" class="span-6 message" role="status" hidden></p>
 
     <label class="span-2">
       Calories
@@ -336,6 +338,7 @@
     const ENTRIES_URL = `${API_BASE}/api/entries`;
     const INGREDIENTS_URL = `${API_BASE}/api/foods/ingredient`;
     const RECIPES_URL = `${API_BASE}/api/foods/recipe`;
+    const FOODS_URL = `${API_BASE}/api/foods`;
 
     // Values must match the Unit enum in models/units.py; labels are for display.
     const UNITS = [
@@ -349,7 +352,10 @@
       ['mL', 'mL'],
     ];
 
-    // Foods offered by the recipe form's ingredient dropdowns, sorted by name.
+    // Every food (ingredients and recipes), sorted by name; offered in the
+    // entry form's food suggestions.
+    let foods = [];
+    // The non-recipe foods, offered by the recipe form's ingredient dropdowns.
     let ingredients = [];
 
     const els = {
@@ -363,6 +369,8 @@
       recipeIngredients: document.getElementById('recipe-ingredients'),
       addRecipeIngredient: document.getElementById('add-recipe-ingredient'),
       ingredientOptionsMessage: document.getElementById('ingredient-options-message'),
+      foodOptions: document.getElementById('food-options'),
+      foodOptionsMessage: document.getElementById('food-options-message'),
       ingredientRowTemplate: document.getElementById('ingredient-row-template'),
       menuButton: document.getElementById('menu-button'),
       menu: document.getElementById('site-menu'),
@@ -511,7 +519,7 @@
         'Content-Type': 'application/json',
       });
       if (saved) {
-        await loadIngredients();
+        await loadFoods();
       }
     }
 
@@ -532,17 +540,51 @@
       select.value = chosen;
     }
 
-    async function loadIngredients() {
+    function unitLabel(value) {
+      return UNITS.find(([unit]) => unit === value)?.[1] ?? value;
+    }
+
+    // Suggestions for the entry form's food field, e.g.
+    // "Chocolate Milk" with the hint "recipe · 2 cup · 350 cal".
+    function fillFoodOptions() {
+      els.foodOptions.replaceChildren(...foods.map((food) => {
+        const option = document.createElement('option');
+        option.value = food.name;
+        option.label = [
+          food.is_recipe ? 'recipe' : null,
+          `${Number(food.serving.amount)} ${unitLabel(food.serving.unit)}`,
+          `${food.calories} cal`,
+        ].filter(Boolean).join(' · ');
+        return option;
+      }));
+    }
+
+    async function loadFoods() {
       try {
-        const response = await fetch(INGREDIENTS_URL);
+        const response = await fetch(FOODS_URL);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const foods = await response.json();
-        ingredients = foods.sort((a, b) => a.name.localeCompare(b.name));
+        foods = (await response.json()).sort((a, b) => a.name.localeCompare(b.name));
+        ingredients = foods.filter((food) => !food.is_recipe);
         els.recipeIngredients.querySelectorAll('[name="food_id"]').forEach(fillIngredientSelect);
+        fillFoodOptions();
         setMessage(els.ingredientOptionsMessage, '');
+        setMessage(els.foodOptionsMessage, '');
       } catch (error) {
         console.error(error);
-        setMessage(els.ingredientOptionsMessage, `Couldn't load ingredients (${error.message}).`, true);
+        const text = `Couldn't load foods (${error.message}).`;
+        setMessage(els.ingredientOptionsMessage, text, true);
+        setMessage(els.foodOptionsMessage, `${text} Macros won't fill in automatically.`, true);
+      }
+    }
+
+    // When the food field names a known food, fill in its per-serving macros.
+    function fillMacrosFromFood() {
+      const fields = els.entryForm.elements;
+      const name = fields.name.value.trim().toLowerCase();
+      const food = foods.find((f) => f.name.toLowerCase() === name);
+      if (!food) return;
+      for (const macro of ['calories', 'carbs', 'protein']) {
+        fields[macro].value = food[macro];
       }
     }
 
@@ -585,9 +627,12 @@
         ingredients,
       });
 
-      await submitForm(els.recipeForm, RECIPES_URL, body, 'recipe', {
+      const saved = await submitForm(els.recipeForm, RECIPES_URL, body, 'recipe', {
         'Content-Type': 'application/json',
       });
+      if (saved) {
+        await loadFoods();
+      }
     }
 
     els.entryForm.addEventListener('submit', addEntry);
@@ -635,8 +680,9 @@
     [els.foodForm, els.recipeForm].forEach((form) => fillUnitSelect(form.elements.unit));
     addIngredientRow();
     setMessage(els.entriesMessage, 'Loading…');
+    els.entryForm.elements.name.addEventListener('input', fillMacrosFromFood);
     loadEntries();
-    loadIngredients();
+    loadFoods();
   </script>
 </body>
 </html>
