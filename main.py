@@ -28,7 +28,7 @@ async def lifespan(app: FastAPI):
     if common.pool is not None:
         common.pool.close()
 
-app = FastAPI()
+app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -40,7 +40,7 @@ Conn = Annotated[Connection, Depends(common.get_connection, scope="function")]
 
 @app.get("/api/entries")
 def get_entries(start: datetime.date, end: datetime.date, conn: Conn):
-    entries = db.get_journal_entries(conn,start, end)
+    entries = db.get_journal_entries(conn, start, end)
     return entries
 
 

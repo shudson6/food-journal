@@ -32,7 +32,7 @@ def add_ingredient(conn: Connection, ing: Food) -> Food:
         return row[0]
 
 
-def add_recipe(conn: Connection,recipe: Recipe) -> Food:
+def add_recipe(conn: Connection, recipe: Recipe) -> Food:
     with conn.cursor() as cursor:
         cursor.execute(
             "SELECT food_journal.add_recipe(%s);",
@@ -44,7 +44,7 @@ def add_recipe(conn: Connection,recipe: Recipe) -> Food:
         return Food.from_row(row[:-1])
 
 
-def get_foods(conn: Connection,selected: list[int] | None = None) -> list[Food]:
+def get_foods(conn: Connection, selected: list[int] | None = None) -> list[Food]:
     q = ("SELECT food_id, name, serves, serving_size, unit, "
          "calories, carbs, protein, is_recipe "
          "FROM food_journal.food")

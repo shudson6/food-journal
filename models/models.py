@@ -9,7 +9,7 @@ from .units import QuantityField, ureg
 class Food(BaseModel):
     # can't be None in the db; nullable because they get id from the db
     # after insertion
-    id: int | None = None
+    id: Optional[int] = None
     name: str
     serves: int
     serving: QuantityField
@@ -40,8 +40,8 @@ class JournalEntry(BaseModel):
     calories: int
     carbs: int
     protein: int
-    meal: str | None = None
-    time: datetime.time | None = None
+    meal: Optional[str] = None
+    time: Optional[datetime.time] = None
 
     @staticmethod
     def from_row(row: tuple) -> "JournalEntry":
@@ -60,7 +60,6 @@ class Recipe(BaseModel):
     carbs: Optional[int] = None
     protein: Optional[int] = None
     ingredients: list[Ingredient]
-
     
     def compute_macros(self, foods: dict[int, Food]) -> "Recipe":
         cal, carb, pro = 0, 0, 0
