@@ -5,9 +5,6 @@ from typing import Annotated
 import pint
 from pydantic import PlainValidator, PlainSerializer, WithJsonSchema
 
-ureg = pint.UnitRegistry(non_int_type=Decimal)
-
-
 class Unit(StrEnum):
     # mass / weight
     G = "g"
@@ -21,6 +18,10 @@ class Unit(StrEnum):
     TSP = "tsp"
     ML = "mL"
 
+    # counts
+    LINK = "sausage_link"
+    SLICE = "slice"
+
     @classmethod
     def _missing_(cls, value: object) -> "Unit":
         if isinstance(value, pint.Unit):
@@ -29,6 +30,12 @@ class Unit(StrEnum):
                     return member
         raise ValueError(f"Unsupported unit: {value}")
 
+ureg = pint.UnitRegistry(
+    non_int_type=Decimal,   # pyright: ignore[reportArgumentType]
+)
+
+ureg.define("slice = [slice]")
+ureg.define("sausage_link = [sausage_link]")
 
 def to_quantity(v):
     if isinstance(v, ureg.Quantity):
