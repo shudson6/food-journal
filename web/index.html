@@ -44,6 +44,8 @@
     .span-6 { grid-column: span 6; }
     .span-3 { grid-column: span 3; }
     .span-2 { grid-column: span 2; }
+    /* Lines up under the 2nd and 3rd columns of a span-2 row. */
+    .start-3 { grid-column: 3 / span 2; }
 
     input, select {
       font: inherit;
@@ -334,6 +336,15 @@
       <select name="unit" data-units required></select>
     </label>
 
+    <label class="start-3">
+      Metric serving (optional)
+      <input name="serving_size_metric" type="number" min="0" step="any">
+    </label>
+    <label class="span-2">
+      Metric unit
+      <select name="unit_metric"></select>
+    </label>
+
     <label class="span-2">
       Calories
       <input name="calories" type="number" min="0" step="1" required>
@@ -443,6 +454,8 @@
       ['slice', 'slice'],
       ['sausage_link', 'link'],
     ];
+    // Offered for an ingredient's optional metric serving.
+    const METRIC_UNITS = UNITS.filter(([value]) => value === 'g' || value === 'mL');
 
     // Every food (ingredients and recipes), sorted by name; offered in the
     // entry form's food suggestions.
@@ -610,13 +623,14 @@
       event.preventDefault();
 
       const fields = els.foodForm.elements;
+      const serving = [{ amount: fields.serving_size.value, unit: fields.unit.value }];
+      if (fields.serving_size_metric.value) {
+        serving.push({ amount: fields.serving_size_metric.value, unit: fields.unit_metric.value });
+      }
       const body = JSON.stringify({
         name: fields.name.value,
         serves: Number(fields.serves.value),
-        serving: {
-          amount: fields.serving_size.value,
-          unit: fields.unit.value,
-        },
+        serving,
         calories: Number(fields.calories.value),
         carbs: Number(fields.carbs.value),
         protein: Number(fields.protein.value),
@@ -630,11 +644,20 @@
       }
     }
 
-    function fillUnitSelect(select) {
+    function fillUnitSelect(select, units = UNITS) {
       select.replaceChildren(
         new Option('Unit…', ''),
-        ...UNITS.map(([value, label]) => new Option(label, value)),
+        ...units.map(([value, label]) => new Option(label, value)),
       );
+    }
+
+    // The metric serving is optional, but its amount and unit go together:
+    // filling in either one makes both required.
+    function syncMetricRequired() {
+      const fields = els.foodForm.elements;
+      const either = Boolean(fields.serving_size_metric.value || fields.unit_metric.value);
+      fields.serving_size_metric.required = either;
+      fields.unit_metric.required = either;
     }
 
     // Rebuilds a select's options, keeping whatever was already chosen.
@@ -651,9 +674,11 @@
       return UNITS.find(([unit]) => unit === value)?.[1] ?? value;
     }
 
-    // e.g. "2 cup"
+    // e.g. "2 cup", or "2 cup (480 g)" when there's a metric serving too.
     function formatServing(food) {
-      return `${Number(food.serving.amount)} ${unitLabel(food.serving.unit)}`;
+      const [main, ...others] = food.serving.map(
+        ({ amount, unit }) => `${Number(amount)} ${unitLabel(unit)}`);
+      return others.length ? `${main} (${others.join(', ')})` : main;
     }
 
     function renderFoodRow(food) {
@@ -772,7 +797,7 @@
       // Default the unit to the chosen food's own serving unit; it can still be changed.
       foodSelect.addEventListener('change', () => {
         const food = ingredients.find((f) => String(f.id) === foodSelect.value);
-        if (food) row.querySelector('[name="amount_unit"]').value = food.serving.unit;
+        if (food) row.querySelector('[name="amount_unit"]').value = food.serving[0].unit;
       });
       row.querySelector('.remove').addEventListener('click', () => {
         row.remove();
@@ -890,6 +915,10 @@
     // The ingredient and recipe forms' unit selects. Recipe ingredient rows
     // fill their own as they're added.
     [els.foodForm, els.recipeForm].forEach((form) => fillUnitSelect(form.elements.unit));
+    fillUnitSelect(els.foodForm.elements.unit_metric, METRIC_UNITS);
+    els.foodForm.addEventListener('input', syncMetricRequired);
+    // After the native reset has cleared the fields.
+    els.foodForm.addEventListener('reset', () => setTimeout(syncMetricRequired));
     addIngredientRow();
     setMessage(els.entriesMessage, 'Loading…');
     setMessage(els.foodsMessage, 'Loading…');
