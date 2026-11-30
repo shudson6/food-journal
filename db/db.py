@@ -20,11 +20,14 @@ def add_ingredient(conn: Connection, ing: Food) -> Food:
     with conn.cursor() as cursor:
         cursor.execute(
             "INSERT INTO food_journal.food "
-            "(name, serves, serving_size, unit, calories, carbs, protein) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s) "
+            "(name, serves, serving_size, unit, serving_size_metric, "
+            "unit_metric, calories, carbs, protein) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
             "RETURNING food_id;",
-            (ing.name, ing.serves, ing.serving.magnitude,
-             Unit(ing.serving.units),
+            (ing.name, ing.serves, ing.serving[0].magnitude,
+             Unit(ing.serving[0].units),
+             ing.serving[1].magnitude if len(ing.serving) > 1 else None,
+             Unit(ing.serving[1].units) if len(ing.serving) > 1 else None,
              ing.calories, ing.carbs, ing.protein)
         )
         row = cursor.fetchone()
@@ -60,6 +63,7 @@ def delete_food(conn: Connection, food_id: int) -> None:
 
 def get_foods(conn: Connection, selected: list[int] | None = None) -> list[Food]:
     q = ("SELECT food_id, name, serves, serving_size, unit, "
+         "serving_size_metric, unit_metric, "
          "calories, carbs, protein, is_recipe "
          "FROM food_journal.food")
     with conn.cursor() as cursor:
@@ -76,6 +80,7 @@ def get_ingredients(conn: Connection) -> list[Food]:
     with conn.cursor() as cursor:
         cursor.execute(
             "SELECT food_id, name, serves, serving_size, unit, "
+            "serving_size_metric, unit_metric, "
             "calories, carbs, protein, is_recipe "
             "FROM food_journal.food "
             "WHERE is_recipe = false;"

@@ -12,7 +12,7 @@ class Food(BaseModel):
     id: Optional[int] = None
     name: str
     serves: int
-    serving: QuantityField
+    serving: list[QuantityField]
     calories: int
     carbs: int
     protein: int
@@ -20,11 +20,17 @@ class Food(BaseModel):
 
     @staticmethod
     def from_row(row: tuple) -> "Food":
-        id, name, serves, serving_size, unit,\
+        food_id, name, serves, serving_size, unit,\
+            serving_size_metric, unit_metric,\
             calories, carbs, protein, is_recipe = row
+        serving = [ureg.Quantity(Decimal(str(serving_size)), unit)]
+        if serving_size_metric is not None:
+            serving.append(
+                ureg.Quantity(Decimal(str(serving_size_metric)), unit_metric)
+            )
         return Food(
-            id=id, name=name, serves=serves,
-            serving=ureg.Quantity(Decimal(str(serving_size)), unit),
+            id=food_id, name=name, serves=serves,
+            serving=serving,
             calories=calories, carbs=carbs, protein=protein,
             is_recipe=is_recipe
         )
