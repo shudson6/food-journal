@@ -38,7 +38,7 @@ def add_ingredient(conn: Connection, ing: Food) -> Food:
 def add_recipe(conn: Connection, recipe: Recipe) -> Food:
     with conn.cursor() as cursor:
         cursor.execute(
-            "SELECT food_journal.add_recipe(%s);",
+            "SELECT * from food_journal.add_recipe(%s);",
             (recipe.model_dump_json(),)
         )
         # cut off the entered_at column
@@ -68,8 +68,8 @@ def get_foods(conn: Connection, selected: list[int] | None = None) -> list[Food]
          "FROM food_journal.food")
     with conn.cursor() as cursor:
         if selected is not None:
-            q += " WHERE food_id IN %s;"
-            cursor.execute(q, (tuple(selected),))
+            q += " WHERE food_id = ANY(%s);"
+            cursor.execute(q, (selected,))
         else:
             q += ";"
             cursor.execute(q)

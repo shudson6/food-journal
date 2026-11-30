@@ -71,7 +71,7 @@ class Recipe(BaseModel):
         cal, carb, pro = 0, 0, 0
         for ing in self.ingredients:
             food = foods[ing.food_id]
-            factor = (ing.amount / food.serving).to('dimensionless').magnitude
+            factor = self.compute_factor(ing.amount, food)
             cal += food.calories * factor
             carb += food.carbs * factor
             pro += food.protein * factor
@@ -82,3 +82,10 @@ class Recipe(BaseModel):
         self.protein = int(round(pro / self.serves, 0))
 
         return self
+
+    @staticmethod
+    def compute_factor(amt: QuantityField, food: Food):
+        for serving in food.serving:
+            if amt.dimensionality == serving.dimensionality:
+                return (amt / serving).to('dimensionless').magnitude
+        raise ValueError(f"Could not convert units for {food.name}")
