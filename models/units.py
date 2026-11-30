@@ -20,6 +20,7 @@ class Unit(StrEnum):
 
     # counts
     LINK = "sausage_link"
+    SERVING = "serving"
     SLICE = "slice"
 
     @classmethod
@@ -31,6 +32,7 @@ class Unit(StrEnum):
         raise ValueError(f"Unsupported unit: {value}")
 
 ureg = pint.UnitRegistry(
+                            # claude says typing bug in pint
     non_int_type=Decimal,   # pyright: ignore[reportArgumentType]
 )
 
