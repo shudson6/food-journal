@@ -160,6 +160,7 @@
       </svg>
     </button>
     <ul id="site-menu" hidden>
+      <li><button id="open-food-dialog" type="button">Add an ingredient</button></li>
       <li><button id="open-recipe-dialog" type="button">Add a recipe</button></li>
     </ul>
   </header>
@@ -234,11 +235,19 @@
     </div>
   </form>
 
-  <h2>Add an ingredient</h2>
+  <dialog id="food-dialog" aria-labelledby="food-dialog-title">
+  <div class="dialog-header">
+    <h2 id="food-dialog-title">Add an ingredient</h2>
+    <button class="icon close-dialog" type="button" aria-label="Close">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
+  </div>
   <form id="food-form">
     <label class="span-6">
       Name
-      <input name="name" required autocomplete="off">
+      <input name="name" required autocomplete="off" autofocus>
     </label>
 
     <label class="span-2">
@@ -272,11 +281,12 @@
       <p class="message" role="status"></p>
     </div>
   </form>
+  </dialog>
 
   <dialog id="recipe-dialog" aria-labelledby="recipe-dialog-title">
   <div class="dialog-header">
     <h2 id="recipe-dialog-title">Add a recipe</h2>
-    <button id="close-recipe-dialog" class="icon" type="button" aria-label="Close">
+    <button class="icon close-dialog" type="button" aria-label="Close">
       <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
         <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       </svg>
@@ -350,8 +360,8 @@
       ['tbsp', 'tbsp'],
       ['tsp', 'tsp'],
       ['mL', 'mL'],
-      ['slice', 'slice']
-      ['sausage_link', 'link']
+      ['slice', 'slice'],
+      ['sausage_link', 'link'],
     ];
 
     // Every food (ingredients and recipes), sorted by name; offered in the
@@ -376,9 +386,10 @@
       ingredientRowTemplate: document.getElementById('ingredient-row-template'),
       menuButton: document.getElementById('menu-button'),
       menu: document.getElementById('site-menu'),
+      foodDialog: document.getElementById('food-dialog'),
+      openFoodDialog: document.getElementById('open-food-dialog'),
       recipeDialog: document.getElementById('recipe-dialog'),
       openRecipeDialog: document.getElementById('open-recipe-dialog'),
-      closeRecipeDialog: document.getElementById('close-recipe-dialog'),
     };
 
     // The local calendar date. toISOString() would give the UTC date, which
@@ -666,16 +677,22 @@
       }
     });
 
-    els.openRecipeDialog.addEventListener('click', () => {
-      setMenuOpen(false);
-      // Clear the last save's status, but keep anything typed before closing.
-      setMessage(els.recipeForm.querySelector('.actions .message'), '');
-      els.recipeDialog.showModal();
-    });
-    els.closeRecipeDialog.addEventListener('click', () => els.recipeDialog.close());
-    // The menu item that opened the dialog is hidden by now, so return focus
-    // to the menu button.
-    els.recipeDialog.addEventListener('close', () => els.menuButton.focus());
+    // A menu item opens a dialog holding a form.
+    function wireDialog(dialog, openButton, form) {
+      openButton.addEventListener('click', () => {
+        setMenuOpen(false);
+        // Clear the last save's status, but keep anything typed before closing.
+        setMessage(form.querySelector('.actions .message'), '');
+        dialog.showModal();
+      });
+      dialog.querySelector('.close-dialog').addEventListener('click', () => dialog.close());
+      // The menu item that opened the dialog is hidden by now, so return focus
+      // to the menu button.
+      dialog.addEventListener('close', () => els.menuButton.focus());
+    }
+
+    wireDialog(els.foodDialog, els.openFoodDialog, els.foodForm);
+    wireDialog(els.recipeDialog, els.openRecipeDialog, els.recipeForm);
 
     // The ingredient and recipe forms' unit selects. Recipe ingredient rows
     // fill their own as they're added.
