@@ -273,6 +273,15 @@
     </label>
     <p id="food-options-message" class="span-6 message" role="status" hidden></p>
 
+    <label class="span-3">
+      Amount (optional)
+      <input name="amount" type="number" min="0" step="any" disabled>
+    </label>
+    <label class="span-3">
+      Unit
+      <select name="amount_unit" disabled></select>
+    </label>
+
     <label class="span-2">
       Calories
       <input name="calories" type="number" min="0" step="1" required>
@@ -610,6 +619,9 @@
 
       const body = new URLSearchParams(new FormData(els.entryForm));
       body.set('date', todayISO());
+      // Amount and unit only help fill in the macros; the API doesn't take them.
+      body.delete('amount');
+      body.delete('amount_unit');
       // Omit blank optionals so the API sees them as missing, not as "".
       for (const field of ['meal', 'time']) {
         if (!body.get(field)) body.delete(field);
@@ -779,15 +791,67 @@
       renderFoods();
     }
 
-    // When the food field names a known food, fill in its per-serving macros.
-    function fillMacrosFromFood() {
+    // The known food the entry form's food field names, if any.
+    let entryFood = null;
+
+    // The serving of entryFood measured in the entry form's chosen unit.
+    function entryServing() {
+      const unit = els.entryForm.elements.amount_unit.value;
+      return entryFood.serving.find((s) => s.unit === unit) ?? entryFood.serving[0];
+    }
+
+    // Scales entryFood's per-serving macros to the entered amount. A blank
+    // amount counts as one serving.
+    function fillEntryMacros() {
+      if (!entryFood) return;
+      const fields = els.entryForm.elements;
+      const amount = parseFloat(fields.amount.value);
+      const servingAmount = Number(entryServing().amount);
+      const factor = Number.isFinite(amount) && servingAmount > 0 ? amount / servingAmount : 1;
+      for (const macro of ['calories', 'carbs', 'protein']) {
+        fields[macro].value = Math.round(entryFood[macro] * factor);
+      }
+    }
+
+    // When the food field names a known food, offer its serving units, default
+    // the amount to one serving, and fill in the macros. Typing that doesn't
+    // change which food is named leaves the amount and macros alone.
+    function selectEntryFood() {
       const fields = els.entryForm.elements;
       const name = fields.name.value.trim().toLowerCase();
-      const food = foods.find((f) => f.name.toLowerCase() === name);
-      if (!food) return;
-      for (const macro of ['calories', 'carbs', 'protein']) {
-        fields[macro].value = food[macro];
+      const food = foods.find((f) => f.name.toLowerCase() === name) ?? null;
+      if (food?.id === entryFood?.id) return;
+
+      entryFood = food;
+      fields.amount.disabled = fields.amount_unit.disabled = !food;
+      if (!food) {
+        fields.amount.value = '';
+        fields.amount_unit.replaceChildren();
+        return;
       }
+      fields.amount_unit.replaceChildren(
+        ...food.serving.map(({ unit }) => new Option(unitLabel(unit), unit)));
+      fields.amount.value = Number(food.serving[0].amount);
+      entryUnit = food.serving[0].unit;
+      fillEntryMacros();
+    }
+
+    // The unit the amount was in before the latest unit change.
+    let entryUnit = '';
+
+    // Switching units keeps the same quantity: 1 slice becomes 28 g when a
+    // serving is 2 slices or 56 g.
+    function changeEntryUnit() {
+      const fields = els.entryForm.elements;
+      const from = entryFood.serving.find((s) => s.unit === entryUnit);
+      const to = entryServing();
+      const amount = parseFloat(fields.amount.value);
+      if (from && Number.isFinite(amount) && Number(from.amount) > 0) {
+        const converted = amount / Number(from.amount) * Number(to.amount);
+        fields.amount.value = Math.round(converted * 100) / 100;
+      }
+      entryUnit = to.unit;
+      fillEntryMacros();
     }
 
     function addIngredientRow() {
@@ -923,7 +987,11 @@
     addIngredientRow();
     setMessage(els.entriesMessage, 'Loading…');
     setMessage(els.foodsMessage, 'Loading…');
-    els.entryForm.elements.name.addEventListener('input', fillMacrosFromFood);
+    els.entryForm.elements.name.addEventListener('input', selectEntryFood);
+    els.entryForm.elements.amount.addEventListener('input', fillEntryMacros);
+    els.entryForm.elements.amount_unit.addEventListener('change', changeEntryUnit);
+    // After a save the form is cleared, so no food is named any more.
+    els.entryForm.addEventListener('reset', () => setTimeout(selectEntryFood));
     loadEntries();
     loadFoods();
   </script>
