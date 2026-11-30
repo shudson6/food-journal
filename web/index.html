@@ -148,22 +148,92 @@
       margin-bottom: 1rem;
     }
     .dialog-header h2 { margin: 0; }
+
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .filter { margin: 1rem 0; }
+
+    .tag {
+      margin-left: 0.4rem;
+      padding: 0 0.3rem;
+      font-size: 0.75rem;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+    }
+
+    td.row-actions { width: 1%; padding: 0 0.25rem; text-align: right; }
+    button.delete {
+      display: grid;
+      place-items: center;
+      padding: 0.3rem;
+      background: none;
+      color: var(--muted);
+      /* opacity rather than visibility, so the button stays focusable. */
+      opacity: 0;
+    }
+    tr:hover button.delete,
+    button.delete:focus-visible { opacity: 1; }
+    button.delete:hover { color: var(--error); }
+    /* Touch screens can't hover, so always show it there. */
+    @media (hover: none) {
+      button.delete { opacity: 1; }
+    }
   </style>
 </head>
 <body>
   <header>
-    <h1>Food Journal</h1>
+    <h1 id="page-title">Food Journal</h1>
     <button id="menu-button" class="icon" type="button"
             aria-label="Menu" aria-expanded="false" aria-controls="site-menu">
       <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
         <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       </svg>
     </button>
+    <button id="close-foods-view" class="icon" type="button"
+            aria-label="Back to food journal" hidden>
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
     <ul id="site-menu" hidden>
       <li><button id="open-food-dialog" type="button">Add an ingredient</button></li>
       <li><button id="open-recipe-dialog" type="button">Add a recipe</button></li>
+      <li><button id="open-foods-view" type="button">Manage foods</button></li>
     </ul>
   </header>
+
+  <div id="foods-view" hidden>
+    <label class="filter">
+      Filter by name
+      <input id="foods-filter" type="search" autocomplete="off">
+    </label>
+    <p id="foods-message" class="message" role="status"></p>
+    <div id="foods-wrap" class="table-wrap" hidden>
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Serving</th>
+            <th class="num">Cal</th>
+            <th class="num">Carbs</th>
+            <th class="num">Protein</th>
+            <th><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody id="foods-list"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="journal-view">
   <p id="today"></p>
 
   <p id="entries-message" class="message" role="status"></p>
@@ -234,6 +304,7 @@
       <p class="message" role="status"></p>
     </div>
   </form>
+  </div>
 
   <dialog id="food-dialog" aria-labelledby="food-dialog-title">
   <div class="dialog-header">
@@ -325,6 +396,15 @@
   </form>
   </dialog>
 
+  <template id="delete-button-template">
+    <button class="delete" type="button">
+      <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none"
+           stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.5 5.5h13M8 5.5v-2h4v2M5 5.5l.8 11h8.4l.8-11M8.5 8.5v5M11.5 8.5v5"/>
+      </svg>
+    </button>
+  </template>
+
   <template id="ingredient-row-template">
     <div class="ingredient-row">
       <label>
@@ -390,7 +470,20 @@
       openFoodDialog: document.getElementById('open-food-dialog'),
       recipeDialog: document.getElementById('recipe-dialog'),
       openRecipeDialog: document.getElementById('open-recipe-dialog'),
+      pageTitle: document.getElementById('page-title'),
+      journalView: document.getElementById('journal-view'),
+      foodsView: document.getElementById('foods-view'),
+      openFoodsView: document.getElementById('open-foods-view'),
+      closeFoodsView: document.getElementById('close-foods-view'),
+      foodsFilter: document.getElementById('foods-filter'),
+      foodsList: document.getElementById('foods-list'),
+      foodsWrap: document.getElementById('foods-wrap'),
+      foodsMessage: document.getElementById('foods-message'),
+      deleteButtonTemplate: document.getElementById('delete-button-template'),
     };
+
+    // Set when the foods list couldn't be loaded; shown on the foods view.
+    let foodsLoadError = '';
 
     // The local calendar date. toISOString() would give the UTC date, which
     // is already tomorrow during the evening in US timezones.
@@ -421,22 +514,23 @@
       return (a.time ? 0 : 1) - (b.time ? 0 : 1);
     }
 
+    function makeCell(value, className) {
+      const cell = document.createElement('td');
+      cell.textContent = value;
+      if (className) cell.className = className;
+      return cell;
+    }
+
     function renderRow(entry) {
       const row = document.createElement('tr');
-      const cells = [
-        [formatTime(entry.time)],
-        [entry.meal ?? ''],
-        [entry.name],
-        [entry.calories, 'num'],
-        [entry.carbs, 'num'],
-        [entry.protein, 'num'],
-      ];
-      for (const [value, className] of cells) {
-        const cell = document.createElement('td');
-        cell.textContent = value;
-        if (className) cell.className = className;
-        row.append(cell);
-      }
+      row.append(
+        makeCell(formatTime(entry.time)),
+        makeCell(entry.meal ?? ''),
+        makeCell(entry.name),
+        makeCell(entry.calories, 'num'),
+        makeCell(entry.carbs, 'num'),
+        makeCell(entry.protein, 'num'),
+      );
       return row;
     }
 
@@ -557,6 +651,72 @@
       return UNITS.find(([unit]) => unit === value)?.[1] ?? value;
     }
 
+    // e.g. "2 cup"
+    function formatServing(food) {
+      return `${Number(food.serving.amount)} ${unitLabel(food.serving.unit)}`;
+    }
+
+    function renderFoodRow(food) {
+      const row = document.createElement('tr');
+
+      const name = makeCell(food.name);
+      if (food.is_recipe) {
+        const tag = document.createElement('span');
+        tag.className = 'tag';
+        tag.textContent = 'recipe';
+        name.append(tag);
+      }
+
+      const actions = makeCell('', 'row-actions');
+      const button = els.deleteButtonTemplate.content.firstElementChild.cloneNode(true);
+      button.setAttribute('aria-label', `Delete ${food.name}`);
+      button.addEventListener('click', () => deleteFood(food, button));
+      actions.append(button);
+
+      row.append(
+        name,
+        makeCell(formatServing(food)),
+        makeCell(food.calories, 'num'),
+        makeCell(food.carbs, 'num'),
+        makeCell(food.protein, 'num'),
+        actions,
+      );
+      return row;
+    }
+
+    // The foods table, limited to names containing the filter text.
+    function renderFoods() {
+      if (foodsLoadError) {
+        els.foodsWrap.hidden = true;
+        setMessage(els.foodsMessage, foodsLoadError, true);
+        return;
+      }
+      const query = els.foodsFilter.value.trim().toLowerCase();
+      const shown = foods.filter((food) => food.name.toLowerCase().includes(query));
+      els.foodsList.replaceChildren(...shown.map(renderFoodRow));
+      els.foodsWrap.hidden = shown.length === 0;
+      setMessage(els.foodsMessage,
+        !foods.length ? 'No foods yet.' : !shown.length ? 'No foods match.' : '');
+    }
+
+    async function deleteFood(food, button) {
+      const note = food.is_recipe ? '' : ' It will also be removed from any recipes that use it.';
+      if (!confirm(`Delete "${food.name}"?${note}`)) return;
+
+      button.disabled = true;
+      try {
+        const response = await fetch(`${FOODS_URL}/${food.id}`, { method: 'DELETE' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        // The button's row is about to disappear, so keep focus somewhere sensible.
+        els.foodsFilter.focus();
+        await loadFoods();
+      } catch (error) {
+        console.error(error);
+        button.disabled = false;
+        setMessage(els.foodsMessage, `Couldn't delete ${food.name} (${error.message}).`, true);
+      }
+    }
+
     // Suggestions for the entry form's food field, e.g.
     // "Chocolate Milk" with the hint "recipe · 2 cup · 350 cal".
     function fillFoodOptions() {
@@ -565,7 +725,7 @@
         option.value = food.name;
         option.label = [
           food.is_recipe ? 'recipe' : null,
-          `${Number(food.serving.amount)} ${unitLabel(food.serving.unit)}`,
+          formatServing(food),
           `${food.calories} cal`,
         ].filter(Boolean).join(' · ');
         return option;
@@ -580,14 +740,17 @@
         ingredients = foods.filter((food) => !food.is_recipe);
         els.recipeIngredients.querySelectorAll('[name="food_id"]').forEach(fillIngredientSelect);
         fillFoodOptions();
+        foodsLoadError = '';
         setMessage(els.ingredientOptionsMessage, '');
         setMessage(els.foodOptionsMessage, '');
       } catch (error) {
         console.error(error);
         const text = `Couldn't load foods (${error.message}).`;
+        foodsLoadError = text;
         setMessage(els.ingredientOptionsMessage, text, true);
         setMessage(els.foodOptionsMessage, `${text} Macros won't fill in automatically.`, true);
       }
+      renderFoods();
     }
 
     // When the food field names a known food, fill in its per-serving macros.
@@ -694,11 +857,42 @@
     wireDialog(els.foodDialog, els.openFoodDialog, els.foodForm);
     wireDialog(els.recipeDialog, els.openRecipeDialog, els.recipeForm);
 
+    // "#foods" shows the manage-foods view; anything else shows the journal.
+    // Using the URL hash means the browser's back button works too.
+    function showView() {
+      const onFoods = location.hash === '#foods';
+      els.foodsView.hidden = !onFoods;
+      els.journalView.hidden = onFoods;
+      els.menuButton.hidden = onFoods;
+      els.closeFoodsView.hidden = !onFoods;
+      const title = onFoods ? 'Manage foods' : 'Food Journal';
+      els.pageTitle.textContent = title;
+      document.title = onFoods ? `${title} · Food Journal` : title;
+      setMenuOpen(false);
+    }
+
+    window.addEventListener('hashchange', showView);
+    els.openFoodsView.addEventListener('click', () => {
+      location.hash = 'foods';
+      // hashchange fires later; show the view now so the filter can take focus.
+      showView();
+      els.foodsFilter.focus();
+    });
+    els.closeFoodsView.addEventListener('click', () => {
+      // Drop the hash entirely rather than leaving a bare "#" in the URL.
+      history.pushState(null, '', location.pathname + location.search);
+      showView();
+      els.menuButton.focus();
+    });
+    els.foodsFilter.addEventListener('input', renderFoods);
+    showView();
+
     // The ingredient and recipe forms' unit selects. Recipe ingredient rows
     // fill their own as they're added.
     [els.foodForm, els.recipeForm].forEach((form) => fillUnitSelect(form.elements.unit));
     addIngredientRow();
     setMessage(els.entriesMessage, 'Loading…');
+    setMessage(els.foodsMessage, 'Loading…');
     els.entryForm.elements.name.addEventListener('input', fillMacrosFromFood);
     loadEntries();
     loadFoods();
