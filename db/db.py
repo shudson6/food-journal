@@ -44,6 +44,20 @@ def add_recipe(conn: Connection, recipe: Recipe) -> Food:
         return Food.from_row(row[:-1])
 
 
+def delete_food(conn: Connection, food_id: int) -> None:
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "DELETE FROM food_journal.recipe "
+            "WHERE parent_id = %s OR ingredient_id = %s;",
+            (food_id, food_id)
+        )
+        cursor.execute(
+            "DELETE FROM food_journal.food "
+            "WHERE food_id = %s;",
+            (food_id,)
+        )
+
+
 def get_foods(conn: Connection, selected: list[int] | None = None) -> list[Food]:
     q = ("SELECT food_id, name, serves, serving_size, unit, "
          "calories, carbs, protein, is_recipe "

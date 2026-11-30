@@ -65,6 +65,10 @@ def add_food(data: Food, conn: Conn):
     ing = db.add_ingredient(conn, data)
     return ing
 
+@app.delete("/api/foods/{food_id}")
+def delete_food(food_id: int, conn: Conn):
+    return db.delete_food(conn, food_id)
+
 @app.post("/api/foods/recipe")
 def add_recipe(data: Recipe, conn: Conn):
     ingredients = {
