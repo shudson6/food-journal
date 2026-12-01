@@ -1,4 +1,5 @@
 import datetime
+from typing import Optional
 
 from psycopg import Connection
 
@@ -61,7 +62,10 @@ def delete_food(conn: Connection, food_id: int) -> None:
         )
 
 
-def get_foods(conn: Connection, selected: list[int] | None = None) -> list[Food]:
+def get_foods(
+    conn: Connection,
+    selected: Optional[list[int]] = None
+) -> list[Food]:
     q = ("SELECT food_id, name, serves, serving_size, unit, "
          "serving_size_metric, unit_metric, "
          "calories, carbs, protein, is_recipe "

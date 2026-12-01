@@ -1,27 +1,56 @@
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated
+from pathlib import Path
+from typing import Annotated, Optional
 
 import pint
 from pydantic import PlainValidator, PlainSerializer, WithJsonSchema
 
+class UnitSystem(StrEnum):
+    STD = "standard"
+    METRIC = "metric"
+
 class Unit(StrEnum):
+    label: str
+    system: UnitSystem
+
+    def __new__(cls,
+        value: str,
+        label: Optional[str] = None,
+        system: UnitSystem = UnitSystem.STD
+    ):
+        obj = str.__new__(cls, value)
+        obj._value_ = value
+        obj.label = label or value
+        obj.system = system
+        return obj
+
     # mass / weight
-    G = "g"
-    OZ = "oz"
-    LB = "lb"
+    G = "gram", "g", UnitSystem.METRIC
+    KG = "kilogram", "kg", UnitSystem.METRIC
+    OZ = "ounce", "oz", UnitSystem.STD
+    LB = "pound", "lb", UnitSystem.STD
 
     # volume
-    FL_OZ = "floz"
-    CUP = "cup"
-    TBSP = "tbsp"
-    TSP = "tsp"
-    ML = "mL"
+    ML = "milliliter", "mL", UnitSystem.METRIC
+    LITER = "liter", "L", UnitSystem.METRIC
+    FL_OZ = "fluid_ounce", "floz", UnitSystem.STD
+    CUP = "cup", "c", UnitSystem.STD
+    TBSP = "tablespoon", "tbsp", UnitSystem.STD
+    TSP = "teaspoon", "tsp", UnitSystem.STD
+    PINT = "pint", "pt", UnitSystem.STD
 
     # counts
-    LINK = "sausage_link"
+    BAG = "bag"
+    LINK = "link"
+    PACKAGE = "package"
+    PIECE = "piece"
+    PIZZA = "pizza"
+    POUCH = "pouch"
+    SANDWICH = "sandwich"
     SERVING = "serving"
     SLICE = "slice"
+    STICK = "stick"
 
     @classmethod
     def _missing_(cls, value: object) -> "Unit":
@@ -32,12 +61,11 @@ class Unit(StrEnum):
         raise ValueError(f"Unsupported unit: {value}")
 
 ureg = pint.UnitRegistry(
+    None,
                             # claude says typing bug in pint
     non_int_type=Decimal,   # pyright: ignore[reportArgumentType]
 )
-
-ureg.define("slice = [slice]")
-ureg.define("sausage_link = [sausage_link]")
+ureg.load_definitions(Path(__file__).parent / "units.txt")
 
 def to_quantity(v):
     if isinstance(v, ureg.Quantity):

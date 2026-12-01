@@ -1,0 +1,28 @@
+# mass
+# yeah US measures (oz, lb) are technically weight but for these purposes
+# they're only valid at 1G; it's the mass that's important
+gram = [mass] = g
+kilogram = 1000 * gram = kg
+ounce = 28.349523125 * gram = oz
+pound = 16 * ounce = lb
+
+# volume
+milliliter = [volume] = mL
+liter = 1000 * milliliter = L
+fluid_ounce = 29.5735295625 * milliliter = floz
+cup = 8 * fluid_ounce = c
+tablespoon = fluid_ounce / 2 = tbsp
+teaspoon = tablespoon / 3 = tsp
+pint = 2 * cup = pint
+
+# counts
+bag = [bag]
+link = [link]
+package = [package]
+piece = [piece]
+pizza = [pizza]
+pouch = [pouch]
+sandwich = [sandwich]
+serving = [serving]
+slice = [slice]
+stick = [stick]

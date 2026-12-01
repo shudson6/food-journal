@@ -10,6 +10,7 @@ from psycopg import Connection
 
 from db import common, db
 from models.models import Food, JournalEntry, Recipe
+from models.units import Unit
 
 load_dotenv()
 
@@ -79,3 +80,11 @@ def add_recipe(data: Recipe, conn: Conn):
     }
     data = data.compute_macros(ingredients)
     return db.add_recipe(conn, data)
+
+@app.get("/api/units")
+def get_units():
+    return [{
+        "value": u.value,
+        "label": u.label,
+        "system": u.system,
+    } for u in Unit]
