@@ -450,22 +450,11 @@
     const RECIPES_URL = `${API_BASE}/api/foods/recipe`;
     const FOODS_URL = `${API_BASE}/api/foods`;
 
-    // Values must match the Unit enum in models/units.py; labels are for display.
-    const UNITS = [
-      ['g', 'g'],
-      ['oz', 'oz'],
-      ['lb', 'lb'],
-      ['floz', 'fl oz'],
-      ['cup', 'cup'],
-      ['tbsp', 'tbsp'],
-      ['tsp', 'tsp'],
-      ['mL', 'mL'],
-      ['slice', 'slice'],
-      ['sausage_link', 'link'],
-      ['serving', 'serving'],
-    ];
-    // Offered for an ingredient's optional metric serving.
-    const METRIC_UNITS = UNITS.filter(([value]) => value === 'g' || value === 'mL');
+    const UNITS_URL = `${API_BASE}/api/units`;
+
+    // Every unit the API accepts, as {value, label, system}, loaded from
+    // /api/units. Empty until then, or if that fails.
+    let units = [];
 
     // Every food (ingredients and recipes), sorted by name; offered in the
     // entry form's food suggestions.
@@ -657,11 +646,34 @@
       }
     }
 
-    function fillUnitSelect(select, units = UNITS) {
+    // Rebuilds a unit select's options, keeping whatever was already chosen.
+    function fillUnitSelect(select, choices = units) {
+      const chosen = select.value;
       select.replaceChildren(
-        new Option('Unit…', ''),
-        ...units.map(([value, label]) => new Option(label, value)),
+        new Option(units.length ? 'Unit…' : "Couldn't load units", ''),
+        ...choices.map(({ value, label }) => new Option(label, value)),
       );
+      select.value = chosen;
+    }
+
+    // Every unit select on the page. Recipe ingredient rows added later fill
+    // their own.
+    function fillUnitSelects() {
+      document.querySelectorAll('select[data-units]').forEach((select) => fillUnitSelect(select));
+      fillUnitSelect(els.foodForm.elements.unit_metric,
+        units.filter((unit) => unit.system === 'metric'));
+    }
+
+    async function loadUnits() {
+      try {
+        const response = await fetch(UNITS_URL);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        units = await response.json();
+      } catch (error) {
+        // The unit selects say so; there's no better place for the message.
+        console.error(error);
+      }
+      fillUnitSelects();
     }
 
     // The metric serving is optional, but its amount and unit go together:
@@ -684,7 +696,7 @@
     }
 
     function unitLabel(value) {
-      return UNITS.find(([unit]) => unit === value)?.[1] ?? value;
+      return units.find((unit) => unit.value === value)?.label ?? value;
     }
 
     // e.g. "2 cup", or "2 cup (480 g)" when there's a metric serving too.
@@ -977,10 +989,6 @@
     els.foodsFilter.addEventListener('input', renderFoods);
     showView();
 
-    // The ingredient and recipe forms' unit selects. Recipe ingredient rows
-    // fill their own as they're added.
-    [els.foodForm, els.recipeForm].forEach((form) => fillUnitSelect(form.elements.unit));
-    fillUnitSelect(els.foodForm.elements.unit_metric, METRIC_UNITS);
     els.foodForm.addEventListener('input', syncMetricRequired);
     // After the native reset has cleared the fields.
     els.foodForm.addEventListener('reset', () => setTimeout(syncMetricRequired));
@@ -993,7 +1001,8 @@
     // After a save the form is cleared, so no food is named any more.
     els.entryForm.addEventListener('reset', () => setTimeout(selectEntryFood));
     loadEntries();
-    loadFoods();
+    // Foods display their servings with unit labels, so load the units first.
+    loadUnits().then(loadFoods);
   </script>
 </body>
 </html>
