@@ -160,7 +160,15 @@
       white-space: nowrap;
     }
 
-    .filter { margin: 1rem 0; }
+    .foods-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+    .foods-filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin: 1rem 0;
+    }
+    .name-filter { flex: 1 1 12rem; }
+    .kind-filter { flex: 0 1 10rem; }
 
     .tag {
       margin-left: 0.4rem;
@@ -213,10 +221,24 @@
   </header>
 
   <div id="foods-view" hidden>
-    <label class="filter">
-      Filter by name
-      <input id="foods-filter" type="search" autocomplete="off">
-    </label>
+    <div class="foods-actions">
+      <button id="foods-add-ingredient" class="secondary" type="button">Add an ingredient</button>
+      <button id="foods-add-recipe" class="secondary" type="button">Add a recipe</button>
+    </div>
+    <div class="foods-filters">
+      <label class="name-filter">
+        Filter by name
+        <input id="foods-filter" type="search" autocomplete="off">
+      </label>
+      <label class="kind-filter">
+        Show
+        <select id="foods-kind">
+          <option value="">All foods</option>
+          <option value="ingredients">Ingredients</option>
+          <option value="recipes">Recipes</option>
+        </select>
+      </label>
+    </div>
     <p id="foods-message" class="message" role="status"></p>
     <div id="foods-wrap" class="table-wrap" hidden>
       <table>
@@ -488,6 +510,9 @@
       openFoodsView: document.getElementById('open-foods-view'),
       closeFoodsView: document.getElementById('close-foods-view'),
       foodsFilter: document.getElementById('foods-filter'),
+      foodsKind: document.getElementById('foods-kind'),
+      foodsAddIngredient: document.getElementById('foods-add-ingredient'),
+      foodsAddRecipe: document.getElementById('foods-add-recipe'),
       foodsList: document.getElementById('foods-list'),
       foodsWrap: document.getElementById('foods-wrap'),
       foodsMessage: document.getElementById('foods-message'),
@@ -734,7 +759,8 @@
       return row;
     }
 
-    // The foods table, limited to names containing the filter text.
+    // The foods table, limited to names containing the filter text and to the
+    // chosen kind of food.
     function renderFoods() {
       if (foodsLoadError) {
         els.foodsWrap.hidden = true;
@@ -742,7 +768,10 @@
         return;
       }
       const query = els.foodsFilter.value.trim().toLowerCase();
-      const shown = foods.filter((food) => food.name.toLowerCase().includes(query));
+      const kind = els.foodsKind.value;
+      const shown = foods.filter((food) =>
+        food.name.toLowerCase().includes(query)
+        && (kind === '' || food.is_recipe === (kind === 'recipes')));
       els.foodsList.replaceChildren(...shown.map(renderFoodRow));
       els.foodsWrap.hidden = shown.length === 0;
       setMessage(els.foodsMessage,
@@ -986,21 +1015,28 @@
     });
 
     // A menu item opens a dialog holding a form.
-    function wireDialog(dialog, openButton, form) {
-      openButton.addEventListener('click', () => {
-        setMenuOpen(false);
-        // Clear the last save's status, but keep anything typed before closing.
-        setMessage(form.querySelector('.actions .message'), '');
-        dialog.showModal();
-      });
+    // Any of openButtons opens a dialog holding a form.
+    function wireDialog(dialog, openButtons, form) {
+      let opener = null;
+      for (const button of openButtons) {
+        button.addEventListener('click', () => {
+          opener = button;
+          setMenuOpen(false);
+          // Clear the last save's status, but keep anything typed before closing.
+          setMessage(form.querySelector('.actions .message'), '');
+          dialog.showModal();
+        });
+      }
       dialog.querySelector('.close-dialog').addEventListener('click', () => dialog.close());
-      // The menu item that opened the dialog is hidden by now, so return focus
-      // to the menu button.
-      dialog.addEventListener('close', () => els.menuButton.focus());
+      // Return focus to whatever opened the dialog. A menu item is hidden by
+      // now, so in that case the menu button gets it.
+      dialog.addEventListener('close', () => {
+        (opener?.offsetParent ? opener : els.menuButton).focus();
+      });
     }
 
-    wireDialog(els.foodDialog, els.openFoodDialog, els.foodForm);
-    wireDialog(els.recipeDialog, els.openRecipeDialog, els.recipeForm);
+    wireDialog(els.foodDialog, [els.openFoodDialog, els.foodsAddIngredient], els.foodForm);
+    wireDialog(els.recipeDialog, [els.openRecipeDialog, els.foodsAddRecipe], els.recipeForm);
 
     // "#foods" shows the manage-foods view; anything else shows the journal.
     // Using the URL hash means the browser's back button works too.
@@ -1030,6 +1066,7 @@
       els.menuButton.focus();
     });
     els.foodsFilter.addEventListener('input', renderFoods);
+    els.foodsKind.addEventListener('change', renderFoods);
     showView();
 
     els.foodForm.addEventListener('input', syncMetricRequired);
