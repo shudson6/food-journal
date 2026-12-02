@@ -10,35 +10,43 @@ class UnitSystem(StrEnum):
     STD = "standard"
     METRIC = "metric"
 
+class UnitType(StrEnum):
+    MASS = "mass"
+    VOLUME = "volume"
+    COUNT = "count"
+
 class Unit(StrEnum):
     label: str
     system: UnitSystem
+    type: UnitType
 
     def __new__(cls,
         value: str,
         label: Optional[str] = None,
-        system: UnitSystem = UnitSystem.STD
+        system: UnitSystem = UnitSystem.STD,
+        type: UnitType = UnitType.COUNT
     ):
         obj = str.__new__(cls, value)
         obj._value_ = value
         obj.label = label or value
         obj.system = system
+        obj.type = type
         return obj
 
     # mass / weight
-    G = "gram", "g", UnitSystem.METRIC
-    KG = "kilogram", "kg", UnitSystem.METRIC
-    OZ = "ounce", "oz", UnitSystem.STD
-    LB = "pound", "lb", UnitSystem.STD
+    G = "gram", "g", UnitSystem.METRIC, UnitType.MASS
+    KG = "kilogram", "kg", UnitSystem.METRIC, UnitType.MASS
+    OZ = "ounce", "oz", UnitSystem.STD, UnitType.MASS
+    LB = "pound", "lb", UnitSystem.STD, UnitType.MASS
 
     # volume
-    ML = "milliliter", "mL", UnitSystem.METRIC
-    LITER = "liter", "L", UnitSystem.METRIC
-    FL_OZ = "fluid_ounce", "floz", UnitSystem.STD
-    CUP = "cup", "c", UnitSystem.STD
-    TBSP = "tablespoon", "tbsp", UnitSystem.STD
-    TSP = "teaspoon", "tsp", UnitSystem.STD
-    PINT = "pint", "pt", UnitSystem.STD
+    ML = "milliliter", "mL", UnitSystem.METRIC, UnitType.VOLUME
+    LITER = "liter", "L", UnitSystem.METRIC, UnitType.VOLUME
+    FL_OZ = "fluid_ounce", "floz", UnitSystem.STD, UnitType.VOLUME
+    CUP = "cup", "c", UnitSystem.STD, UnitType.VOLUME
+    TBSP = "tablespoon", "tbsp", UnitSystem.STD, UnitType.VOLUME
+    TSP = "teaspoon", "tsp", UnitSystem.STD, UnitType.VOLUME
+    PINT = "pint", "pt", UnitSystem.STD, UnitType.VOLUME
 
     # counts
     BAG = "bag"
@@ -57,11 +65,6 @@ class Unit(StrEnum):
         if isinstance(value, pint.Unit):
             for member in cls:
                 if member.value == value:
-                    return member
-            # if that didn't work, try the label
-            # using a separate loop in case of collision
-            for member in cls:
-                if member.label == value:
                     return member
         raise ValueError(f"Unsupported unit: {value}")
 

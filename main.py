@@ -11,7 +11,7 @@ from psycopg import Connection
 
 from db import common, db
 from models.models import Food, JournalEntry, Recipe
-from models.units import Unit
+from models.units import Unit, ureg
 
 load_dotenv()
 
@@ -88,6 +88,8 @@ def get_units():
         "value": u.value,
         "label": u.label,
         "system": u.system,
+        "type": u.type,
+        "factor": ureg.Quantity(1, u.value).to_base_units().magnitude,
     } for u in Unit]
 
 
