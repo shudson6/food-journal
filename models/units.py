@@ -58,6 +58,11 @@ class Unit(StrEnum):
             for member in cls:
                 if member.value == value:
                     return member
+            # if that didn't work, try the label
+            # using a separate loop in case of collision
+            for member in cls:
+                if member.label == value:
+                    return member
         raise ValueError(f"Unsupported unit: {value}")
 
 ureg = pint.UnitRegistry(

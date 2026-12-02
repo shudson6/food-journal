@@ -6,6 +6,7 @@ from typing import Annotated
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Form, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from psycopg import Connection
 
 from db import common, db
@@ -88,3 +89,8 @@ def get_units():
         "label": u.label,
         "system": u.system,
     } for u in Unit]
+
+
+# Serve the frontend from the same origin as the API. Mounted last so the
+# /api routes above take precedence over the catch-all "/".
+app.mount("/", StaticFiles(directory="static", html=True), name="web")

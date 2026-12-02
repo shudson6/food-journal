@@ -1,0 +1,32 @@
+services:
+    ts:
+        image: tailscale/tailscale:latest
+        hostname: food-journal
+        environment:
+            - TS_AUTHKEY=${TS_AUTHKEY}
+            - TS_HOSTNAME=food-journal
+            - TS_STATE_DIR=/var/lib/tailscale
+            - TS_SERVE_CONFIG=/config/serve.json
+        volumes:
+            - ts-state:/var/lib/tailscale
+            - ./ts/serve.json:/config/serve.json:ro
+        devices:
+            - /dev/net/tun:/dev/net/tun
+        cap_add:
+            - net_admin
+        restart: unless-stopped
+
+    app:
+        build: .
+        network_mode: service:ts
+        depends_on: [ts]
+        environment:
+            # `fastapi run` listens on 8000, which ts/serve.json proxies to.
+            - DB_HOST=${DB_HOST}
+            - DB_PORT=${DB_PORT}
+            - DB_NAME=${DB_NAME}
+            - DB_USER=${DB_USER}
+            - DB_PASSWORD=${DB_PASSWORD}
+
+volumes:
+    ts-state:
