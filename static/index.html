@@ -437,7 +437,7 @@
       </label>
       <label>
         Unit
-        <select name="amount_unit" data-units required></select>
+        <select name="amount_unit" required disabled></select>
       </label>
       <button class="secondary remove" type="button">Remove</button>
     </div>
@@ -803,14 +803,52 @@
       renderFoods();
     }
 
+    // A unit's details from /api/units. A unit the page doesn't know (say,
+    // because that request failed) is treated as a count, matching only itself.
+    function unitInfo(value) {
+      return units.find((unit) => unit.value === value) ?? { value, label: value, type: 'count' };
+    }
+
+    // How many of the food's servings one `value` unit is, or null when the
+    // unit can't measure the food. A serving's own unit always works. Mass
+    // and volume units also convert within their type, using each unit's
+    // factor (its size in its type's base unit). Count units don't convert:
+    // a slice is not a bag.
+    function servingsPerUnit(food, value) {
+      const unit = unitInfo(value);
+      for (const serving of food.serving) {
+        const amount = Number(serving.amount);
+        if (!(amount > 0)) continue;
+        if (serving.unit === value) return 1 / amount;
+        const servingUnit = unitInfo(serving.unit);
+        if (unit.type !== 'count' && unit.type === servingUnit.type
+            && unit.factor > 0 && servingUnit.factor > 0) {
+          return unit.factor / (amount * servingUnit.factor);
+        }
+      }
+      return null;
+    }
+
+    // The units a food can be measured in, in /api/units order.
+    function compatibleUnits(food) {
+      const compatible = units.filter((unit) => servingsPerUnit(food, unit.value) !== null);
+      // Serving units missing from /api/units are still offered.
+      for (const { unit } of food.serving) {
+        if (!compatible.some((u) => u.value === unit)) compatible.push(unitInfo(unit));
+      }
+      return compatible;
+    }
+
+    // Replaces a select's options with the units a food can be measured in,
+    // choosing the food's first serving unit.
+    function fillFoodUnitSelect(select, food) {
+      select.replaceChildren(
+        ...compatibleUnits(food).map(({ value, label }) => new Option(label, value)));
+      select.value = food.serving[0].unit;
+    }
+
     // The known food the entry form's food field names, if any.
     let entryFood = null;
-
-    // The serving of entryFood measured in the entry form's chosen unit.
-    function entryServing() {
-      const unit = els.entryForm.elements.amount_unit.value;
-      return entryFood.serving.find((s) => s.unit === unit) ?? entryFood.serving[0];
-    }
 
     // Scales entryFood's per-serving macros to the entered amount. A blank
     // amount counts as one serving.
@@ -818,16 +856,16 @@
       if (!entryFood) return;
       const fields = els.entryForm.elements;
       const amount = parseFloat(fields.amount.value);
-      const servingAmount = Number(entryServing().amount);
-      const factor = Number.isFinite(amount) && servingAmount > 0 ? amount / servingAmount : 1;
+      const perUnit = servingsPerUnit(entryFood, fields.amount_unit.value);
+      const servings = Number.isFinite(amount) && perUnit !== null ? amount * perUnit : 1;
       for (const macro of ['calories', 'carbs', 'protein']) {
-        fields[macro].value = Math.round(entryFood[macro] * factor);
+        fields[macro].value = Math.round(entryFood[macro] * servings);
       }
     }
 
-    // When the food field names a known food, offer its serving units, default
-    // the amount to one serving, and fill in the macros. Typing that doesn't
-    // change which food is named leaves the amount and macros alone.
+    // When the food field names a known food, offer the units it can be
+    // measured in, default the amount to one serving, and fill in the macros.
+    // Typing that doesn't change which food is named leaves them all alone.
     function selectEntryFood() {
       const fields = els.entryForm.elements;
       const name = fields.name.value.trim().toLowerCase();
@@ -841,8 +879,7 @@
         fields.amount_unit.replaceChildren();
         return;
       }
-      fields.amount_unit.replaceChildren(
-        ...food.serving.map(({ unit }) => new Option(unitLabel(unit), unit)));
+      fillFoodUnitSelect(fields.amount_unit, food);
       fields.amount.value = Number(food.serving[0].amount);
       entryUnit = food.serving[0].unit;
       fillEntryMacros();
@@ -852,17 +889,16 @@
     let entryUnit = '';
 
     // Switching units keeps the same quantity: 1 slice becomes 28 g when a
-    // serving is 2 slices or 56 g.
+    // serving is 2 slices or 56 g, and 28 g becomes 0.99 oz.
     function changeEntryUnit() {
       const fields = els.entryForm.elements;
-      const from = entryFood.serving.find((s) => s.unit === entryUnit);
-      const to = entryServing();
+      const from = servingsPerUnit(entryFood, entryUnit);
+      const to = servingsPerUnit(entryFood, fields.amount_unit.value);
       const amount = parseFloat(fields.amount.value);
-      if (from && Number.isFinite(amount) && Number(from.amount) > 0) {
-        const converted = amount / Number(from.amount) * Number(to.amount);
-        fields.amount.value = Math.round(converted * 100) / 100;
+      if (from !== null && to !== null && Number.isFinite(amount)) {
+        fields.amount.value = Math.round(amount * from / to * 100) / 100;
       }
-      entryUnit = to.unit;
+      entryUnit = fields.amount_unit.value;
       fillEntryMacros();
     }
 
@@ -870,11 +906,14 @@
       const row = els.ingredientRowTemplate.content.firstElementChild.cloneNode(true);
       const foodSelect = row.querySelector('[name="food_id"]');
       fillIngredientSelect(foodSelect);
-      fillUnitSelect(row.querySelector('[name="amount_unit"]'));
-      // Default the unit to the chosen food's own serving unit; it can still be changed.
+      // Offer the units the chosen ingredient can be measured in, starting on
+      // its own serving unit. With no ingredient chosen there's nothing to offer.
+      const unitSelect = row.querySelector('[name="amount_unit"]');
       foodSelect.addEventListener('change', () => {
         const food = ingredients.find((f) => String(f.id) === foodSelect.value);
-        if (food) row.querySelector('[name="amount_unit"]').value = food.serving[0].unit;
+        unitSelect.disabled = !food;
+        if (food) fillFoodUnitSelect(unitSelect, food);
+        else unitSelect.replaceChildren();
       });
       row.querySelector('.remove').addEventListener('click', () => {
         row.remove();
@@ -924,6 +963,10 @@
       while (els.recipeIngredients.children.length > 1) {
         els.recipeIngredients.lastElementChild.remove();
       }
+      // The reset doesn't fire change, so the row's unit select would keep
+      // offering the old ingredient's units.
+      setTimeout(() => els.recipeIngredients.querySelector('[name="food_id"]')
+        .dispatchEvent(new Event('change')));
     });
 
     function setMenuOpen(open) {
