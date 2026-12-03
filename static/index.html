@@ -479,10 +479,9 @@
     let units = [];
 
     // Every food (ingredients and recipes), sorted by name; offered in the
-    // entry form's food suggestions.
+    // entry form's food suggestions and the recipe form's ingredient dropdowns,
+    // since a recipe can be an ingredient of another recipe.
     let foods = [];
-    // The non-recipe foods, offered by the recipe form's ingredient dropdowns.
-    let ingredients = [];
 
     const els = {
       today: document.getElementById('today'),
@@ -667,6 +666,7 @@
         'Content-Type': 'application/json',
       });
       if (saved) {
+        els.foodDialog.close();
         await loadFoods();
       }
     }
@@ -711,11 +711,21 @@
     }
 
     // Rebuilds a select's options, keeping whatever was already chosen.
+    // Plain ingredients and recipes are grouped separately.
     function fillIngredientSelect(select) {
       const chosen = select.value;
+      const group = (label, isRecipe) => {
+        const optgroup = document.createElement('optgroup');
+        optgroup.label = label;
+        optgroup.append(...foods
+          .filter((food) => food.is_recipe === isRecipe)
+          .map((food) => new Option(food.name, food.id)));
+        return optgroup;
+      };
       select.replaceChildren(
         new Option('Choose an ingredient…', ''),
-        ...ingredients.map((food) => new Option(food.name, food.id)),
+        ...[group('Ingredients', false), group('Recipes', true)]
+          .filter((optgroup) => optgroup.children.length),
       );
       select.value = chosen;
     }
@@ -816,7 +826,6 @@
         const response = await fetch(FOODS_URL);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         foods = (await response.json()).sort((a, b) => a.name.localeCompare(b.name));
-        ingredients = foods.filter((food) => !food.is_recipe);
         els.recipeIngredients.querySelectorAll('[name="food_id"]').forEach(fillIngredientSelect);
         fillFoodOptions();
         foodsLoadError = '';
@@ -939,7 +948,7 @@
       // its own serving unit. With no ingredient chosen there's nothing to offer.
       const unitSelect = row.querySelector('[name="amount_unit"]');
       foodSelect.addEventListener('change', () => {
-        const food = ingredients.find((f) => String(f.id) === foodSelect.value);
+        const food = foods.find((f) => String(f.id) === foodSelect.value);
         unitSelect.disabled = !food;
         if (food) fillFoodUnitSelect(unitSelect, food);
         else unitSelect.replaceChildren();
@@ -977,6 +986,7 @@
         'Content-Type': 'application/json',
       });
       if (saved) {
+        els.recipeDialog.close();
         await loadFoods();
       }
     }
