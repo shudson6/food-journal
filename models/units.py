@@ -50,15 +50,21 @@ class Unit(StrEnum):
 
     # counts
     BAG = "bag"
+    BOTTLE = "bottle"
+    CAN = "can"
     LINK = "link"
     PACKAGE = "package"
+    PANCAKE = "pancake"
     PIECE = "piece"
     PIZZA = "pizza"
+    PLATE = "plate"
     POUCH = "pouch"
     SANDWICH = "sandwich"
     SERVING = "serving"
     SLICE = "slice"
     STICK = "stick"
+    TORTILLA = "tortilla"
+    WAFFLE = "waffle"
 
     @classmethod
     def _missing_(cls, value: object) -> "Unit":
@@ -74,6 +80,9 @@ ureg = pint.UnitRegistry(
     non_int_type=Decimal,   # pyright: ignore[reportArgumentType]
 )
 ureg.load_definitions(Path(__file__).parent / "units.txt")
+for unit in Unit:
+    if unit.type == UnitType.COUNT:
+        ureg.define(f"{unit} = [{unit}]")
 
 def to_quantity(v):
     if isinstance(v, ureg.Quantity):
