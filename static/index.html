@@ -26,7 +26,8 @@
 
     h1 { margin: 0; font-size: 1.5rem; }
     h2 { margin: 2rem 0 0.75rem; font-size: 1.125rem; }
-    #today { margin: 0 0 1rem; color: var(--muted); }
+    .date-nav { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0 1rem; }
+    #entries-date { margin: 0 0.25rem; color: var(--muted); }
 
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
@@ -271,7 +272,24 @@
   </div>
 
   <div id="journal-view">
-  <p id="today"></p>
+  <div class="date-nav">
+    <button id="prev-day" class="icon" type="button" aria-label="Previous day">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+    <p id="entries-date" aria-live="polite"></p>
+    <button id="next-day" class="icon" type="button" aria-label="Next day" hidden>
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M8 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+    <button id="go-today" class="icon" type="button" aria-label="Today" title="Today" hidden>
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M5 4l6 6-6 6M15 4v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </div>
 
   <p id="entries-message" class="message" role="status"></p>
 
@@ -543,7 +561,10 @@
     let foods = [];
 
     const els = {
-      today: document.getElementById('today'),
+      entriesDate: document.getElementById('entries-date'),
+      prevDay: document.getElementById('prev-day'),
+      nextDay: document.getElementById('next-day'),
+      goToday: document.getElementById('go-today'),
       entries: document.getElementById('entries'),
       entriesWrap: document.getElementById('entries-wrap'),
       entriesMessage: document.getElementById('entries-message'),
@@ -587,14 +608,34 @@
     // Set when the foods list couldn't be loaded; shown on the foods view.
     let foodsLoadError = '';
 
-    // The local calendar date. toISOString() would give the UTC date, which
-    // is already tomorrow during the evening in US timezones.
-    function todayISO() {
-      const now = new Date();
-      const month = String(now.getMonth() + 1).padStart(2, '0');
-      const day = String(now.getDate()).padStart(2, '0');
-      return `${now.getFullYear()}-${month}-${day}`;
+    // A date's local calendar day as YYYY-MM-DD. toISOString() would give the
+    // UTC date, which is already tomorrow during the evening in US timezones.
+    function isoDate(date) {
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${date.getFullYear()}-${month}-${day}`;
     }
+
+    function todayISO() {
+      return isoDate(new Date());
+    }
+
+    // A YYYY-MM-DD string as a local Date. new Date('2026-12-03') would be
+    // UTC midnight, which is the evening before in US timezones.
+    function parseISODate(iso) {
+      const [year, month, day] = iso.split('-').map(Number);
+      return new Date(year, month - 1, day);
+    }
+
+    // The YYYY-MM-DD date some number of days from another.
+    function addDays(iso, days) {
+      const date = parseISODate(iso);
+      date.setDate(date.getDate() + days);
+      return isoDate(date);
+    }
+
+    // The day whose entries are showing, and that new entries are logged to.
+    let viewedDate = todayISO();
 
     function formatTime(time) {
       if (!time) return '';
@@ -645,24 +686,33 @@
       }
 
       els.entriesWrap.hidden = entries.length === 0;
-      setMessage(els.entriesMessage, entries.length ? '' : 'Nothing logged yet today.');
+      const empty = viewedDate === todayISO() ? 'Nothing logged yet today.' : 'Nothing logged this day.';
+      setMessage(els.entriesMessage, entries.length ? '' : empty);
     }
 
     async function loadEntries() {
-      els.today.textContent = new Date().toLocaleDateString([], {
+      const date = viewedDate;
+      els.entriesDate.textContent = parseISODate(date).toLocaleDateString([], {
         weekday: 'long',
         month: 'long',
         day: 'numeric',
         year: 'numeric',
       });
+      // No going forward past today; Today is only needed away from it.
+      const onToday = date >= todayISO();
+      els.nextDay.hidden = onToday;
+      els.goToday.hidden = onToday;
 
       try {
-        const today = todayISO();
-        const response = await fetch(`${ENTRIES_URL}?start=${today}&end=${today}`);
+        const response = await fetch(`${ENTRIES_URL}?start=${date}&end=${date}`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        renderEntries(await response.json());
+        const entries = await response.json();
+        // Clicking through days quickly can land responses out of order.
+        if (date !== viewedDate) return;
+        renderEntries(entries);
       } catch (error) {
         console.error(error);
+        if (date !== viewedDate) return;
         els.entriesWrap.hidden = true;
         setMessage(els.entriesMessage, `Couldn't load entries (${error.message}).`, true);
       }
@@ -697,7 +747,7 @@
       event.preventDefault();
 
       const body = new URLSearchParams(new FormData(els.entryForm));
-      body.set('date', todayISO());
+      body.set('date', viewedDate);
       // Amount and unit only help fill in the macros; the API doesn't take them.
       body.delete('amount');
       body.delete('amount_unit');
@@ -1280,6 +1330,22 @@
     els.entryForm.elements.amount_unit.addEventListener('change', changeEntryUnit);
     // After a save the form is cleared, so no food is named any more.
     els.entryForm.addEventListener('reset', () => setTimeout(selectEntryFood));
+    function showDate(date) {
+      viewedDate = date;
+      loadEntries();
+    }
+
+    els.prevDay.addEventListener('click', () => showDate(addDays(viewedDate, -1)));
+    els.nextDay.addEventListener('click', () => {
+      showDate(addDays(viewedDate, 1));
+      // On reaching today this button hides, so keep focus nearby.
+      if (els.nextDay.hidden) els.prevDay.focus();
+    });
+    els.goToday.addEventListener('click', () => {
+      showDate(todayISO());
+      els.prevDay.focus();
+    });
+
     loadEntries();
     // Foods display their servings with unit labels, so load the units first.
     loadUnits().then(loadFoods);
