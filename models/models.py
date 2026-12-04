@@ -2,7 +2,7 @@ import datetime
 from decimal import Decimal
 from typing import Optional
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel
 
 from .units import QuantityField, ureg
 
@@ -54,18 +54,19 @@ class JournalEntry(BaseModel):
         return JournalEntry(**dict(zip(JournalEntry.model_fields, row)))
 
 
-class Recipe(BaseModel):
-    class Ingredient(BaseModel):
-        food_id: int
-        amount: QuantityField
+class RecipeIngredient(BaseModel):
+    food_id: int
+    amount: QuantityField
 
+
+class Recipe(BaseModel):
     name: str
     serves: int
     serving: QuantityField
     calories: Optional[int] = None
     carbs: Optional[int] = None
     protein: Optional[int] = None
-    ingredients: list[Ingredient]
+    ingredients: list[RecipeIngredient]
     
     def compute_macros(self, foods: dict[int, Food]) -> "Recipe":
         cal, carb, pro = 0, 0, 0

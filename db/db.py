@@ -3,8 +3,8 @@ from typing import Optional
 
 from psycopg import Connection
 
-from models.models import Food, JournalEntry, Recipe
-from models.units import Unit
+from models.models import Food, JournalEntry, Recipe, RecipeIngredient
+from models.units import Unit, ureg
 
 def add_journal_entry(conn: Connection, je: JournalEntry) -> None:
     with conn.cursor() as cursor:
@@ -105,3 +105,22 @@ def get_journal_entries(
             (start, end)
         )
         return [JournalEntry.from_row(row) for row in cursor.fetchall()]
+
+def get_recipe_ingredients(
+    conn: Connection,
+    food_id: int
+) -> list[RecipeIngredient]:
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "SELECT ingredient_id, amount, unit "
+            "FROM food_journal.recipe "
+            "WHERE parent_id = %s;",
+            (food_id,)
+        )
+        return [
+            RecipeIngredient(
+                food_id=row[0],
+                amount=ureg.Quantity(row[1], row[2])
+            )
+            for row in cursor.fetchall()
+        ]

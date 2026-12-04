@@ -82,6 +82,12 @@ def add_recipe(data: Recipe, conn: Conn):
     data = data.compute_macros(ingredients)
     return db.add_recipe(conn, data)
 
+
+@app.get("/api/foods/recipe/{food_id}/ingredients")
+def get_recipe_ingredients(food_id: int, conn: Conn):
+    return db.get_recipe_ingredients(conn, food_id)
+
+
 @app.get("/api/units")
 def get_units():
     return [{
