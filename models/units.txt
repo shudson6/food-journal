@@ -16,13 +16,4 @@ teaspoon = tablespoon / 3 = tsp
 pint = 2 * cup = pint
 
 # counts
-bag = [bag]
-link = [link]
-package = [package]
-piece = [piece]
-pizza = [pizza]
-pouch = [pouch]
-sandwich = [sandwich]
-serving = [serving]
-slice = [slice]
-stick = [stick]
+# count units handled in units.py
