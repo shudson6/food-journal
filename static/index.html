@@ -179,6 +179,19 @@
       border-radius: 3px;
     }
 
+    /* A button that reads as a link, e.g. a recipe's name. */
+    button.link {
+      padding: 0;
+      background: none;
+      color: var(--accent);
+      text-align: left;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    #recipe-view-summary { margin: 0 0 0.75rem; }
+    #recipe-view-dialog .dialog-header { gap: 0.5rem; }
+    #recipe-view-dialog .dialog-header h2 { flex: 1; }
+
     td.row-actions { width: 1%; padding: 0 0.25rem; text-align: right; }
     button.delete {
       display: grid;
@@ -438,6 +451,52 @@
   </form>
   </dialog>
 
+  <dialog id="recipe-view-dialog" aria-labelledby="recipe-view-title">
+  <div class="dialog-header">
+    <button id="recipe-view-back" class="icon" type="button" hidden>
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+    <h2 id="recipe-view-title"></h2>
+    <button class="icon close-dialog" type="button" aria-label="Close">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
+  </div>
+  <p id="recipe-view-summary" class="message"></p>
+  <p id="recipe-view-message" class="message" role="status"></p>
+  <div id="recipe-view-wrap" class="table-wrap" hidden>
+    <table>
+      <thead>
+        <tr>
+          <th>Ingredient</th>
+          <th class="num">Amount</th>
+          <th class="num">Cal</th>
+          <th class="num">Carbs</th>
+          <th class="num">Protein</th>
+        </tr>
+      </thead>
+      <tbody id="recipe-view-ingredients"></tbody>
+      <tfoot>
+        <tr>
+          <td colspan="2">Whole recipe</td>
+          <td class="num" id="recipe-view-total-calories"></td>
+          <td class="num" id="recipe-view-total-carbs"></td>
+          <td class="num" id="recipe-view-total-protein"></td>
+        </tr>
+        <tr>
+          <td colspan="2">Per serving</td>
+          <td class="num" id="recipe-view-serving-calories"></td>
+          <td class="num" id="recipe-view-serving-carbs"></td>
+          <td class="num" id="recipe-view-serving-protein"></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  </dialog>
+
   <template id="delete-button-template">
     <button class="delete" type="button">
       <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none"
@@ -502,6 +561,13 @@
       foodDialog: document.getElementById('food-dialog'),
       openFoodDialog: document.getElementById('open-food-dialog'),
       recipeDialog: document.getElementById('recipe-dialog'),
+      recipeViewDialog: document.getElementById('recipe-view-dialog'),
+      recipeViewTitle: document.getElementById('recipe-view-title'),
+      recipeViewSummary: document.getElementById('recipe-view-summary'),
+      recipeViewMessage: document.getElementById('recipe-view-message'),
+      recipeViewWrap: document.getElementById('recipe-view-wrap'),
+      recipeViewIngredients: document.getElementById('recipe-view-ingredients'),
+      recipeViewBack: document.getElementById('recipe-view-back'),
       openRecipeDialog: document.getElementById('open-recipe-dialog'),
       pageTitle: document.getElementById('page-title'),
       journalView: document.getElementById('journal-view'),
@@ -744,8 +810,16 @@
     function renderFoodRow(food) {
       const row = document.createElement('tr');
 
-      const name = makeCell(food.name);
+      const name = makeCell(food.is_recipe ? '' : food.name);
       if (food.is_recipe) {
+        // A recipe's name opens a list of its ingredients.
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'link';
+        open.textContent = food.name;
+        open.addEventListener('click', () => showRecipe(food, open));
+        name.append(open);
+
         const tag = document.createElement('span');
         tag.className = 'tag';
         tag.textContent = 'recipe';
@@ -1047,6 +1121,122 @@
 
     wireDialog(els.foodDialog, [els.openFoodDialog, els.foodsAddIngredient], els.foodForm);
     wireDialog(els.recipeDialog, [els.openRecipeDialog, els.foodsAddRecipe], els.recipeForm);
+
+    // The recipes being viewed: the one opened from the table first, then
+    // each nested recipe drilled into. The last one is showing.
+    let recipeTrail = [];
+    // The table button that opened the dialog.
+    let recipeViewOpener = null;
+    const MACROS = ['calories', 'carbs', 'protein'];
+
+    // One ingredient's macros at its amount in the recipe, or null when its
+    // unit can't be converted to the food's servings.
+    function ingredientMacros(food, amount) {
+      const perUnit = food && servingsPerUnit(food, amount.unit);
+      if (perUnit == null) return null;
+      const servings = Number(amount.amount) * perUnit;
+      return Object.fromEntries(MACROS.map((macro) => [macro, food[macro] * servings]));
+    }
+
+    function renderRecipeIngredientRow({ food_id, amount }) {
+      const food = foods.find((f) => f.id === food_id);
+      const row = document.createElement('tr');
+
+      const name = makeCell(food?.is_recipe ? '' : food?.name ?? `Food #${food_id}`);
+      if (food?.is_recipe) {
+        // A nested recipe opens in place; Back returns to this one.
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'link';
+        open.textContent = food.name;
+        open.addEventListener('click', () => {
+          recipeTrail.push(food);
+          showRecipeTrail();
+          els.recipeViewBack.focus();
+        });
+        const tag = document.createElement('span');
+        tag.className = 'tag';
+        tag.textContent = 'recipe';
+        name.append(open, tag);
+      }
+
+      const macros = ingredientMacros(food, amount);
+      row.append(
+        name,
+        makeCell(`${Number(amount.amount)} ${unitLabel(amount.unit)}`, 'num'),
+        ...MACROS.map((macro) => makeCell(macros ? Math.round(macros[macro]) : '—', 'num')),
+      );
+      return row;
+    }
+
+    // Whole-recipe totals from the ingredients, and the recipe's stored
+    // per-serving macros.
+    function renderRecipeTotals(recipe, ingredients) {
+      const all = ingredients.map(({ food_id, amount }) =>
+        ingredientMacros(foods.find((f) => f.id === food_id), amount));
+      for (const macro of MACROS) {
+        // A total that leaves out an unconvertible ingredient would mislead.
+        const total = all.every(Boolean)
+          ? Math.round(all.reduce((sum, macros) => sum + macros[macro], 0))
+          : '—';
+        document.getElementById(`recipe-view-total-${macro}`).textContent = total;
+        document.getElementById(`recipe-view-serving-${macro}`).textContent = recipe[macro];
+      }
+    }
+
+    // Shows the last recipe in recipeTrail.
+    async function showRecipeTrail() {
+      const recipe = recipeTrail.at(-1);
+      const parent = recipeTrail.at(-2);
+      els.recipeViewBack.hidden = !parent;
+      if (parent) els.recipeViewBack.setAttribute('aria-label', `Back to ${parent.name}`);
+      els.recipeViewTitle.textContent = recipe.name;
+      els.recipeViewSummary.textContent =
+        `Serves ${recipe.serves} · ${formatServing(recipe)} per serving`;
+      els.recipeViewIngredients.replaceChildren();
+      els.recipeViewWrap.hidden = true;
+      setMessage(els.recipeViewMessage, 'Loading…');
+
+      try {
+        const response = await fetch(`${RECIPES_URL}/${recipe.id}/ingredients`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const ingredients = await response.json();
+        // Another recipe may be showing by the time this one loads.
+        if (recipeTrail.at(-1) !== recipe) return;
+        els.recipeViewIngredients.replaceChildren(...ingredients.map(renderRecipeIngredientRow));
+        renderRecipeTotals(recipe, ingredients);
+        els.recipeViewWrap.hidden = !ingredients.length;
+        setMessage(els.recipeViewMessage, ingredients.length ? '' : 'This recipe has no ingredients.');
+      } catch (error) {
+        console.error(error);
+        if (recipeTrail.at(-1) !== recipe) return;
+        setMessage(els.recipeViewMessage, `Couldn't load ingredients (${error.message}).`, true);
+      }
+    }
+
+    function showRecipe(recipe, opener) {
+      recipeTrail = [recipe];
+      recipeViewOpener = opener;
+      showRecipeTrail();
+      els.recipeViewDialog.showModal();
+    }
+
+    els.recipeViewBack.addEventListener('click', () => {
+      recipeTrail.pop();
+      showRecipeTrail();
+      // Back hides itself at the top level, so focus moves to the close button.
+      (els.recipeViewBack.hidden
+        ? els.recipeViewDialog.querySelector('.close-dialog')
+        : els.recipeViewBack).focus();
+    });
+    // The close button (and Escape) closes the whole trail, not one level.
+    els.recipeViewDialog.querySelector('.close-dialog')
+      .addEventListener('click', () => els.recipeViewDialog.close());
+    els.recipeViewDialog.addEventListener('close', () => {
+      recipeTrail = [];
+      // The table may have been redrawn meanwhile, removing the opener.
+      (recipeViewOpener?.isConnected ? recipeViewOpener : els.foodsFilter).focus();
+    });
 
     // "#foods" shows the manage-foods view; anything else shows the journal.
     // Using the URL hash means the browser's back button works too.
